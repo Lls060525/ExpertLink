@@ -71,6 +71,12 @@ namespace ExpertLink.Migrations
                     b.Property<int>("Mode")
                         .HasColumnType("int");
 
+                    b.Property<bool>("Reminder1Sent")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Reminder24Sent")
+                        .HasColumnType("bit");
+
                     b.Property<int>("RescheduleCount")
                         .HasColumnType("int");
 
@@ -96,6 +102,60 @@ namespace ExpertLink.Migrations
                     b.HasIndex("ServiceId");
 
                     b.ToTable("Appointments");
+                });
+
+            modelBuilder.Entity("ExpertLink.Models.AuditLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Entity")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("EntityId")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Action");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("AuditLogs");
                 });
 
             modelBuilder.Entity("ExpertLink.Models.Availability", b =>
@@ -264,6 +324,9 @@ namespace ExpertLink.Migrations
                         .HasMaxLength(4)
                         .HasColumnType("nvarchar(4)");
 
+                    b.Property<decimal>("Discount")
+                        .HasColumnType("decimal(8,2)");
+
                     b.Property<string>("Method")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -287,7 +350,12 @@ namespace ExpertLink.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int?>("VoucherId")
+                        .HasColumnType("int");
+
                     b.HasKey("AppointmentId");
+
+                    b.HasIndex("VoucherId");
 
                     b.ToTable("Payments");
                 });
@@ -475,6 +543,61 @@ namespace ExpertLink.Migrations
                     b.ToTable("UserTokens");
                 });
 
+            modelBuilder.Entity("ExpertLink.Models.Voucher", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("MaxDiscount")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<decimal>("MinSpend")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<int>("PerClientLimit")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UsageLimit")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Value")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Vouchers");
+                });
+
             modelBuilder.Entity("ExpertLink.Models.Admin", b =>
                 {
                     b.HasBaseType("ExpertLink.Models.User");
@@ -616,7 +739,14 @@ namespace ExpertLink.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ExpertLink.Models.Voucher", "Voucher")
+                        .WithMany("Payments")
+                        .HasForeignKey("VoucherId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Appointment");
+
+                    b.Navigation("Voucher");
                 });
 
             modelBuilder.Entity("ExpertLink.Models.Review", b =>
@@ -696,6 +826,11 @@ namespace ExpertLink.Migrations
                     b.Navigation("Notifications");
 
                     b.Navigation("Tokens");
+                });
+
+            modelBuilder.Entity("ExpertLink.Models.Voucher", b =>
+                {
+                    b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("ExpertLink.Models.Client", b =>

@@ -1,0 +1,76 @@
+@* On-screen preview of the same figures that go into the PDF *@
+@model ReportData
+@{
+    bool admin = ViewData["Admin"] as bool? == true;
+}
+@functions {
+    static int Pct(decimal value, decimal max) => max <= 0 ? 0 : (int)Math.Round(100 * value / max);
+}
+<div class="row g-3 mb-3">
+    @if (admin)
+    {
+        <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Appointments</div><div class="value">@Model.Total</div></div></div>
+        <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Revenue collected</div><div class="value">@Helper.Money(Model.Revenue)</div></div></div>
+        <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Refunded</div><div class="value">@Helper.Money(Model.Refunds)</div></div></div>
+        <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">New clients / consultants</div><div class="value">@Model.NewClients / @Model.NewConsultants</div></div></div>
+    }
+    else
+    {
+        <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Appointments</div><div class="value">@Model.Total</div></div></div>
+        <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Completed sessions</div><div class="value">@Model.Completed</div></div></div>
+        <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Earnings (completed)</div><div class="value">@Helper.Money(Model.Earnings)</div></div></div>
+        <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Upcoming / pending</div><div class="value">@Model.Upcoming</div></div></div>
+    }
+    <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Completion rate</div><div class="value">@Model.CompletionRate.ToString("0")%</div></div></div>
+    <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Cancelled / rejected</div><div class="value">@Model.Cancelled</div></div></div>
+    <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">No-shows</div><div class="value">@Model.NoShow</div></div></div>
+    <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Average rating</div><div class="value">@(Model.Reviews == 0 ? "-" : Model.AverageRating.ToString("0.00")) <small class="fs-6 text-muted">(@Model.Reviews)</small></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+    @foreach (var (title, items, color) in new[] { ("Appointments by month", Model.ByMonth, "bg-primary"), (Model.ByGroupTitle, Model.ByGroup, "bg-warning"), ("Busiest days of the week", Model.ByWeekday, "bg-info") })
+    {
+        var max = items.Count == 0 ? 0 : items.Max(i => i.Value);
+        <div class="col-lg-4">
+            <div class="card-soft p-3 h-100">
+                <h6 class="fw-bold">@title</h6>
+                @if (items.Count == 0)
+                {
+                    <div class="text-muted small">No data for this period.</div>
+                }
+                @foreach (var i in items)
+                {
+                    <div class="d-flex align-items-center gap-2 small mb-1">
+                        <span class="text-truncate" style="width:38%" title="@i.Label">@i.Label</span>
+                        <div class="progress flex-grow-1" style="height:8px"><div class="progress-bar @color" style="width:@Pct(i.Value, max)%"></div></div>
+                        <span class="text-nowrap text-end" style="min-width:70px">@i.Display</span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (admin && Model.TopConsultants.Count > 0)
+{
+    <div class="card-soft p-3 mb-3">
+        <h6 class="fw-bold">Top consultants (by revenue)</h6>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>#</th><th>Consultant</th><th>Completed sessions</th><th>Revenue</th><th>Avg rating</th></tr></thead>
+                <tbody>
+                    @{ int n = 1; }
+                    @foreach (var c in Model.TopConsultants)
+                    {
+                        <tr><td>@(n++)</td><td>@c.Name</td><td>@c.Sessions</td><td>@Helper.Money(c.Revenue)</td><td>@(c.Rating > 0 ? c.Rating.ToString("0.00") : "-")</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card-soft p-3 text-muted small">
+    <i class="bi bi-info-circle"></i> The PDF also includes the status and consultation-mode breakdowns
+    @(admin ? "" : ", your recent reviews") and the full list of @Model.Total appointment(s) in this period.
+</div>

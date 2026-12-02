@@ -1,0 +1,121 @@
+@model PagedList<AuditLog>
+@{
+    ViewData["Title"] = "Audit Log";
+    string? type = ViewBag.Type;
+    string? role = ViewBag.Role;
+    DateOnly? fromDate = ViewBag.From;
+    DateOnly? toDate = ViewBag.To;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="page-title mb-0"><i class="bi bi-journal-text text-primary"></i> Audit Log</h2>
+        <p class="text-muted mb-0">Who did what, and when. Entries are added automatically and cannot be edited.</p>
+    </div>
+    <a class="btn btn-outline-primary" asp-action="AuditLogCsv" asp-route-search="@ViewBag.Search" asp-route-type="@type"
+       asp-route-role="@role" asp-route-from="@(fromDate?.ToString("yyyy-MM-dd"))" asp-route-to="@(toDate?.ToString("yyyy-MM-dd"))">
+        <i class="bi bi-filetype-csv"></i> Export CSV
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card-soft stat-card"><div class="label">Total entries</div><div class="value">@ViewBag.Total</div></div></div>
+    <div class="col-md-4"><div class="card-soft stat-card"><div class="label">Activity in the last 24 hours</div><div class="value">@ViewBag.Last24h</div></div></div>
+    <div class="col-md-4"><div class="card-soft stat-card"><div class="label">Failed / blocked logins (24 h)</div><div class="value @(ViewBag.Failed24h > 0 ? "text-danger" : "")">@ViewBag.Failed24h</div></div></div>
+</div>
+
+<form method="get" asp-action="AuditLog" class="card-soft p-3 mb-3 row g-2 align-items-end">
+    <div class="col-md-3">
+        <label class="form-label small mb-1" for="search">Search</label>
+        <input name="search" id="search" value="@ViewBag.Search" class="form-control" placeholder="User, details, IP or record id" data-search />
+    </div>
+    <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="type">Action</label>
+        <select name="type" id="type" class="form-select">
+            <option value="">All actions</option>
+            @foreach (var a in AuditActions.All)
+            {
+                <option value="@a" selected="@(type == a)">@a</option>
+            }
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="role">Role</label>
+        <select name="role" id="role" class="form-select">
+            <option value="">All roles</option>
+            @foreach (var r in new[] { "Admin", "Consultant", "Client", "Guest", "System" })
+            {
+                <option value="@r" selected="@(role == r)">@r</option>
+            }
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="from">From</label>
+        <input type="date" name="from" id="from" value="@(fromDate?.ToString("yyyy-MM-dd"))" class="form-control" />
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="to">To</label>
+        <input type="date" name="to" id="to" value="@(toDate?.ToString("yyyy-MM-dd"))" class="form-control" />
+    </div>
+    <div class="col-12 d-flex gap-2 justify-content-end">
+        <a asp-action="AuditLog" class="btn btn-light">Clear</a>
+        <button class="btn btn-primary"><i class="bi bi-funnel"></i> Filter</button>
+    </div>
+</form>
+
+<div class="card-soft">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead>
+                <tr><th class="ps-3">Time</th><th>User</th><th>Action</th><th>Record</th><th>Details</th><th>IP address</th></tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="6"><div class="empty-state"><i class="bi bi-journal-x"></i>No audit entries match your filters.</div></td></tr>
+                }
+                @foreach (var l in Model.Items)
+                {
+                    <tr>
+                        <td class="ps-3 text-nowrap">@l.CreatedAt.ToString("d MMM yyyy")<div class="text-muted">@l.CreatedAt.ToString("h:mm:ss tt")</div></td>
+                        <td>
+                            @if (l.UserId != null)
+                            {
+                                <a asp-action="UserDetail" asp-route-id="@l.UserId">@l.UserName</a>
+                            }
+                            else
+                            {
+                                <span>@l.UserName</span>
+                            }
+                            <div class="text-muted">@l.Role</div>
+                        </td>
+                        <td><span class="badge @AuditActions.Badge(l.Action)">@l.Action</span></td>
+                        <td class="text-nowrap">
+                            @if (l.Entity == "Appointment" && int.TryParse(l.EntityId, out var apptId))
+                            {
+                                <a asp-controller="Appointment" asp-action="Details" asp-route-id="@apptId">EXL-@apptId.ToString("D5")</a>
+                            }
+                            else if (l.Entity == "User" && int.TryParse(l.EntityId, out var userId))
+                            {
+                                <a asp-action="UserDetail" asp-route-id="@userId">User #@userId</a>
+                            }
+                            else if (l.Entity != null)
+                            {
+                                <span>@l.Entity @(l.EntityId != null ? "#" + l.EntityId : "")</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">-</span>
+                            }
+                        </td>
+                        <td style="max-width:380px">@l.Details</td>
+                        <td class="text-muted">@l.IpAddress</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+        <small class="text-muted">Showing @Model.FirstItem-@Model.LastItem of @Model.TotalCount</small>
+        <partial name="_Pager" model="new PagerVM(Model.Page, Model.TotalPages)" />
+    </div>
+</div>

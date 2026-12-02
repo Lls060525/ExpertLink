@@ -1,0 +1,26 @@
+@* "Add to Calendar" dropdown: .ics download (Outlook / Apple / any calendar app) or Google Calendar link *@
+@model Appointment
+@{
+    var a = Model;
+    bool consultantView = User.IsInRole("Consultant");
+    var other = consultantView ? a.Client.Name : a.Consultant.Name;
+    var location = a.Mode == ConsultationMode.Online
+        ? a.MeetingLink ?? "Online (link on the ExpertLink appointment page)"
+        : a.Consultant.OfficeAddress ?? "Consultant's office";
+    string Utc(DateTime d) => d.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss'Z'");
+    var pageUrl = Url.Action("Details", "Appointment", new { id = a.Id }, Context.Request.Scheme);
+    var google = "https://calendar.google.com/calendar/render?action=TEMPLATE"
+        + "&text=" + Uri.EscapeDataString($"{a.Service.Name} with {other}")
+        + "&dates=" + Utc(a.StartDateTime) + "/" + Utc(a.Date.ToDateTime(a.EndTime))
+        + "&details=" + Uri.EscapeDataString($"ExpertLink booking {a.Reference} ({a.Mode.Text()})\n{pageUrl}")
+        + "&location=" + Uri.EscapeDataString(location);
+}
+<div class="dropdown">
+    <button type="button" class="btn btn-light dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+        <i class="bi bi-calendar-plus"></i> Add to Calendar
+    </button>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item" asp-controller="Appointment" asp-action="Calendar" asp-route-id="@a.Id"><i class="bi bi-download"></i> Download .ics (Outlook / Apple)</a></li>
+        <li><a class="dropdown-item" href="@google" target="_blank" rel="noopener"><i class="bi bi-google"></i> Google Calendar</a></li>
+    </ul>
+</div>

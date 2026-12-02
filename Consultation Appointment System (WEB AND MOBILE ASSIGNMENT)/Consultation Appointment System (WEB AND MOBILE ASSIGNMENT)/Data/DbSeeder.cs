@@ -272,4 +272,19 @@ public static class DbSeeder
             c.Availabilities.Add(new Availability { Day = DayOfWeek.Saturday, StartTime = new TimeOnly(10, 0), EndTime = new TimeOnly(13, 0) });
         return c;
     }
+
+    // Demo vouchers (runs separately so existing databases also get them)
+    public static void SeedVouchers(AppDbContext db)
+    {
+        if (db.Vouchers.Any()) return;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        db.Vouchers.AddRange(
+            new Voucher { Code = "WELCOME10", Description = "10% off your first session", Type = DiscountType.Percent, Value = 10, MaxDiscount = 30, StartDate = today.AddDays(-30), EndDate = today.AddMonths(6), PerClientLimit = 1 },
+            new Voucher { Code = "SAVE20", Description = "RM 20 off bookings of RM 150 and above", Type = DiscountType.Fixed, Value = 20, MinSpend = 150, EndDate = today.AddMonths(2), UsageLimit = 100, PerClientLimit = 2 },
+            new Voucher { Code = "MERDEKA25", Description = "25% off - limited to the first 20 clients", Type = DiscountType.Percent, Value = 25, MaxDiscount = 50, EndDate = today.AddMonths(1), UsageLimit = 20 },
+            new Voucher { Code = "NEWYEAR15", Description = "15% off (coming soon)", Type = DiscountType.Percent, Value = 15, StartDate = today.AddMonths(1), EndDate = today.AddMonths(2) },
+            new Voucher { Code = "OLDPROMO", Description = "Expired promotion", Type = DiscountType.Fixed, Value = 10, StartDate = today.AddMonths(-3), EndDate = today.AddDays(-1) }
+        );
+        db.SaveChanges();
+    }
 }

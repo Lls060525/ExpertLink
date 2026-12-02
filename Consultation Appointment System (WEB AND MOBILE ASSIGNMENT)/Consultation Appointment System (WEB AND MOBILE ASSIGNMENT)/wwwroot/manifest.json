@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "ExpertLink - Consultation Appointments",
+  "short_name": "ExpertLink",
+  "description": "Find verified consultants, book sessions, pay online and chat - all in one app.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e",
+  "lang": "en",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Find a Consultant", "short_name": "Consultants", "url": "/Consultants?source=pwa", "icons": [{ "src": "/icons/shortcut-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "My Appointments", "short_name": "Appointments", "url": "/Appointment?source=pwa", "icons": [{ "src": "/icons/shortcut-96.png", "sizes": "96x96", "type": "image/png" }] }
+  ]
+}

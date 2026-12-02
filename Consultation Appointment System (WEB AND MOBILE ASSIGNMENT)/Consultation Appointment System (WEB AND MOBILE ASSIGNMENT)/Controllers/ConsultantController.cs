@@ -11,7 +11,7 @@ namespace ExpertLink.Controllers;
 // CONSULTANT SELF-SERVICE: dashboard, profile & certificates, services,
 // weekly availability, time off, reviews.
 [Authorize(Roles = "Consultant")]
-public class ConsultantController(AppDbContext db, Helper hp, NotificationService ns) : Controller
+public class ConsultantController(AppDbContext db, Helper hp, NotificationService ns, AuditService audit) : Controller
 {
     private int Me => User.GetUserId();
 
@@ -364,5 +364,27 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
         await ns.NotifyAsync(r.Appointment.ClientId, $"{User.Identity!.Name} replied to your review.", $"/Consultants/Details/{Me}#reviews");
         TempData["Info"] = "Reply posted.";
         return RedirectToAction("Reviews");
+    }
+
+    // =======================================================================
+    // Performance report: on-screen preview + PDF (QuestPDF)
+    // =======================================================================
+    public async Task<IActionResult> Report(DateOnly? from, DateOnly? to, [FromServices] ReportService reports)
+    {
+        var (f, t, error) = ReportService.Range(from, to);
+        ViewBag.RangeError = error;
+        var data = await reports.BuildConsultantAsync(Me, f, t);
+        return View(data);
+    }
+
+    public async Task<IActionResult> ReportPdf(DateOnly? from, DateOnly? to, bool download, [FromServices] ReportService reports)
+    {
+        var (f, t, _) = ReportService.Range(from, to);
+        var data = await reports.BuildConsultantAsync(Me, f, t);
+        var pdf = reports.ConsultantPdf(data);
+        await audit.LogAsync(AuditActions.ReportGenerated, "Report", null, $"My performance report {f:d MMM yyyy} - {t:d MMM yyyy}");
+        return download
+            ? File(pdf, "application/pdf", $"ExpertLink_My_Report_{f:yyyyMMdd}-{t:yyyyMMdd}.pdf")
+            : File(pdf, "application/pdf");   // opens in the browser's PDF viewer
     }
 }

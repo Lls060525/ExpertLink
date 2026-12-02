@@ -11,7 +11,7 @@ namespace ExpertLink.Controllers;
 // BOOKING: interactive slot selection, booking, payment (simulated gateway),
 // e-receipt, reschedule and cancellation (by client).
 [Authorize(Roles = "Client")]
-public class BookingController(AppDbContext db, SlotService slots, NotificationService ns, EmailService email, StripeService stripe) : Controller
+public class BookingController(AppDbContext db, SlotService slots, NotificationService ns, EmailService email, StripeService stripe, AuditService audit, VoucherService vouchers) : Controller
 {
     private int Me => User.GetUserId();
 
@@ -99,6 +99,7 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
         db.Appointments.Add(a);
         await db.SaveChangesAsync();
 
+        await audit.LogAsync(AuditActions.AppointmentBooked, "Appointment", a.Id, $"{s.Name} on {a.Date:d MMM yyyy} {a.StartTime.Time12()} ({a.Mode.Text()})");
         TempData["Info"] = $"Slot reserved! Please complete payment within {SlotService.UnpaidExpiryMinutes} minutes to secure your booking.";
         return RedirectToAction("Pay", new { id = a.Id });
     }
@@ -108,7 +109,8 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
     //          or real Stripe Checkout (test mode)
     // =======================================================================
     private Task<Appointment?> FindMine(int id) =>
-        db.Appointments.Include(a => a.Consultant).Include(a => a.Service).Include(a => a.Payment).Include(a => a.Client)
+        db.Appointments.Include(a => a.Consultant).Include(a => a.Service).Include(a => a.Client)
+          .Include(a => a.Payment).ThenInclude(p => p!.Voucher)
           .FirstOrDefaultAsync(a => a.Id == id && a.ClientId == Me);
 
     public async Task<IActionResult> Pay(int id, string? result = null)
@@ -140,6 +142,15 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
             TempData["Error"] = "This booking has expired. Please book again.";
             return RedirectToAction("Details", "Appointment", new { id = a.Id });
         }
+        // ---- voucher (re-checked on the server even though the page already applied it)
+        VoucherResult? vr = null;
+        if (!string.IsNullOrWhiteSpace(vm.VoucherCode))
+        {
+            vr = await vouchers.CheckAsync(vm.VoucherCode, a.Fee, Me);
+            if (!vr.Ok) ModelState.AddModelError(nameof(vm.VoucherCode), vr.Error!);
+        }
+        var total = a.Fee - (vr?.Discount ?? 0);
+
         if (!ModelState.IsValid)
         {
             vm.Appointment = a;
@@ -151,15 +162,16 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
         if (vm.Method == "Stripe")
         {
             string? error = !stripe.Enabled ? "Stripe payment is not configured. Please choose another payment method."
-                          : a.Fee < StripeService.MinAmount ? $"Stripe requires a minimum payment of {Helper.Money(StripeService.MinAmount)}. Please choose another payment method."
+                          : total < StripeService.MinAmount ? $"Stripe requires a minimum payment of {Helper.Money(StripeService.MinAmount)}. Please choose another payment method."
                           : null;
             if (error == null)
             {
                 try
                 {
-                    var success = Url.Action("StripeSuccess", "Booking", new { id = a.Id }, Request.Scheme) + "?session_id={CHECKOUT_SESSION_ID}";
+                    var success = Url.Action("StripeSuccess", "Booking", new { id = a.Id, voucher = vr?.Voucher?.Id }, Request.Scheme)
+                                  + (vr?.Voucher != null ? "&" : "?") + "session_id={CHECKOUT_SESSION_ID}";
                     var cancel = Url.Action("Pay", "Booking", new { id = a.Id, result = "cancelled" }, Request.Scheme)!;
-                    return Redirect(await stripe.CreateCheckoutAsync(a, success, cancel));
+                    return Redirect(await stripe.CreateCheckoutAsync(a, total, success, cancel, vr?.Voucher?.Code));
                 }
                 catch (Stripe.StripeException ex)
                 {
@@ -175,7 +187,9 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
         var digits = (vm.CardNumber ?? "").Replace(" ", "").Replace("-", "");
         a.Payment = new Payment
         {
-            Amount = a.Fee,
+            Amount = total,
+            VoucherId = vr?.Voucher?.Id,
+            Discount = vr?.Discount ?? 0,
             Method = vm.Method,
             CardLast4 = vm.Method == "Card" && digits.Length >= 4 ? digits[^4..] : null,
             ReferenceNo = "PAY" + DateTime.Now.ToString("yyMMddHHmmss") + Random.Shared.Next(100, 999),
@@ -187,13 +201,35 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
         await ns.NotifyAsync(a.ConsultantId, $"New booking request {a.Reference} from {a.Client.Name} on {a.Date:d MMM} at {a.StartTime.Time12()}.", $"/Appointment/Details/{a.Id}");
         SendReceipt(a);
 
+        await audit.LogAsync(AuditActions.PaymentMade, "Appointment", a.Id, $"{Helper.Money(total)} by {a.Payment!.Method} ({a.Payment.ReferenceNo})"
+            + (vr?.Voucher != null ? $", voucher {vr.Voucher.Code} -{Helper.Money(vr.Discount)}" : ""));
         TempData["Info"] = "Payment successful! Your booking is awaiting the consultant's confirmation.";
         return RedirectToAction("Receipt", new { id = a.Id });
     }
 
+    // AJAX: "Apply" button on the payment page
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApplyVoucher(int id, string? code)
+    {
+        var a = await FindMine(id);
+        if (a == null || a.Payment != null) return NotFound();
+        var r = await vouchers.CheckAsync(code, a.Fee, Me);
+        if (!r.Ok) return Json(new { ok = false, message = r.Error });
+        var total = a.Fee - r.Discount;
+        return Json(new
+        {
+            ok = true,
+            code = r.Voucher!.Code,
+            message = r.Voucher.Description ?? r.Voucher.ValueText,
+            discount = Helper.Money(r.Discount),
+            total = Helper.Money(total),
+            stripeOk = total >= StripeService.MinAmount,
+        });
+    }
+
     // Stripe redirects the client back here after paying on the Stripe page.
     // The session is read back from Stripe to confirm it was really paid.
-    public async Task<IActionResult> StripeSuccess(int id, [FromQuery(Name = "session_id")] string? sessionId)
+    public async Task<IActionResult> StripeSuccess(int id, [FromQuery(Name = "session_id")] string? sessionId, int? voucher)
     {
         var a = await FindMine(id);
         if (a == null) return NotFound();
@@ -227,6 +263,13 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
             Status = PaymentStatus.Paid,
         };
 
+        // Voucher used for this Stripe payment: the discount is what was not charged
+        if (voucher != null && a.Payment.Amount < a.Fee && await db.Vouchers.AnyAsync(v => v.Id == voucher))
+        {
+            a.Payment.VoucherId = voucher;
+            a.Payment.Discount = a.Fee - a.Payment.Amount;
+        }
+
         // Paid on Stripe, but the 30-minute reservation expired in the meantime -> refund automatically
         if (a.Status != AppointmentStatus.Pending)
         {
@@ -247,6 +290,8 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
         await ns.NotifyAsync(a.ConsultantId, $"New booking request {a.Reference} from {a.Client.Name} on {a.Date:d MMM} at {a.StartTime.Time12()}.", $"/Appointment/Details/{a.Id}");
         SendReceipt(a);
 
+        await audit.LogAsync(AuditActions.PaymentMade, "Appointment", a.Id, $"{Helper.Money(a.Payment!.Amount)} by Stripe ({a.Payment.ReferenceNo})"
+            + (a.Payment.Discount > 0 ? $", voucher discount -{Helper.Money(a.Payment.Discount)}" : ""));
         TempData["Info"] = "Stripe payment successful! Your booking is awaiting the consultant's confirmation.";
         return RedirectToAction("Receipt", new { id });
     }
@@ -285,6 +330,8 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
             ("Payment Method", p.Method + (p.CardLast4 != null ? $" (**** {p.CardLast4})" : "")),
             ("Payment Ref.", p.ReferenceNo),
             ("Paid At", p.PaidAt.ToString("d MMM yyyy, h:mm tt")),
+            ("Session Fee", Helper.Money(a.Fee)),
+            ("Voucher Discount", p.Discount > 0 ? "-" + Helper.Money(p.Discount) : "-"),
             ("Amount Paid", Helper.Money(p.Amount)),
         };
         var table = "<table style='width:100%;border-collapse:collapse'>" +
@@ -349,11 +396,14 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
         a.StartTime = vm.StartTime!.Value;
         a.EndTime = a.StartTime.AddMinutes(a.Service.DurationMinutes);
         a.RescheduleCount++;
+        a.Reminder24Sent = false;               // new time -> new reminders
+        a.Reminder1Sent = false;
         a.Status = AppointmentStatus.Pending;   // consultant needs to re-confirm the new time
         a.CheckInCode = Guid.NewGuid().ToString("N");
         await db.SaveChangesAsync();
 
         await ns.NotifyAsync(a.ConsultantId, $"{a.Client.Name} rescheduled {a.Reference} from {old} to {a.Date:d MMM} {a.StartTime.Time12()}. Please confirm.", $"/Appointment/Details/{a.Id}");
+        await audit.LogAsync(AuditActions.AppointmentRescheduled, "Appointment", a.Id, $"{a.Reference}: {old} -> {a.Date:d MMM} {a.StartTime.Time12()}");
         TempData["Info"] = "Appointment rescheduled. The consultant will confirm the new time.";
         return RedirectToAction("Details", "Appointment", new { id = a.Id });
     }
@@ -389,9 +439,11 @@ public class BookingController(AppDbContext db, SlotService slots, NotificationS
         if (a.Payment != null)
             await ns.NotifyAsync(a.ConsultantId, $"{a.Client.Name} cancelled {a.Reference} ({a.Date:d MMM} {a.StartTime.Time12()}).", $"/Appointment/Details/{a.Id}");
 
+        await audit.LogAsync(AuditActions.AppointmentCancelled, "Appointment", a.Id,
+            $"{a.Reference}: {(a.Payment == null ? "unpaid" : refund ? "refunded " + Helper.Money(a.Payment!.Amount) : "no refund")}. Reason: {a.CancelReason}");
         TempData["Info"] = a.Payment == null
             ? "Booking cancelled."
-            : refund ? $"Appointment cancelled. A full refund of {Helper.Money(a.Fee)} will be credited within 5-7 working days."
+            : refund ? $"Appointment cancelled. A full refund of {Helper.Money(a.Payment.Amount)} will be credited within 5-7 working days."
                      : $"Appointment cancelled. No refund is given for cancellations less than {FreeCancelHours} hours before the session.";
         if (stripeFailed) TempData["Error"] = "The Stripe refund could not be processed automatically. Please contact us.";
         return RedirectToAction("Details", "Appointment", new { id = a.Id });

@@ -39,6 +39,10 @@
             </tr>
         </tbody>
         <tfoot>
+            @if (p.Discount > 0)
+            {
+                <tr><td class="text-end text-success">Voucher @(p.Voucher?.Code)</td><td class="text-end text-success">-@Helper.Money(p.Discount)</td></tr>
+            }
             <tr><th class="text-end">Total paid</th><th class="text-end fs-5">@Helper.Money(p.Amount)</th></tr>
         </tfoot>
     </table>

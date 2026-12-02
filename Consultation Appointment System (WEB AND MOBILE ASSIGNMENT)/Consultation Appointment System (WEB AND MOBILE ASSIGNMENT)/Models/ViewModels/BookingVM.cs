@@ -70,6 +70,9 @@ public class PaymentVM : IValidatableObject
     [RegularExpression(@"^01\d{8,9}$", ErrorMessage = "Enter a valid phone number, e.g. 0123456789."), Display(Name = "E-Wallet Phone No.")]
     public string? WalletPhone { get; set; }
 
+    [MaxLength(20), Display(Name = "Voucher Code")]
+    public string? VoucherCode { get; set; }
+
     [BindNever]
     public Appointment? Appointment { get; set; }
 

@@ -195,3 +195,13 @@
         </script>
     }
 }
+
+@* Phones: sticky "Book" bar so clients don't have to scroll to find the services *@
+@if ((isClient || anon) && Model.Services.Count > 0)
+{
+    <div class="d-lg-none" style="height:84px"></div>
+    <div class="mobile-cta d-lg-none">
+        <div class="lh-sm"><small class="text-muted">From</small><div class="fw-bold fs-5">@Helper.Money(Model.Services.Min(s => s.Fee))</div></div>
+        <a href="#services" class="btn btn-primary px-4"><i class="bi bi-calendar-plus"></i> Book a Session</a>
+    </div>
+}

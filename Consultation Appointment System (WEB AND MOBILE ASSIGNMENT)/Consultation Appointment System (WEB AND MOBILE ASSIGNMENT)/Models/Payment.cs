@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
 
 namespace ExpertLink.Models;
 
@@ -17,7 +18,15 @@ public class Payment
     public Appointment Appointment { get; set; } = null!;
 
     [Column(TypeName = "decimal(8,2)")]
-    public decimal Amount { get; set; }
+    public decimal Amount { get; set; }               // amount actually paid (fee - discount)
+
+    // Voucher redeemed for this payment (optional)
+    public int? VoucherId { get; set; }
+    [DeleteBehavior(DeleteBehavior.Restrict)]
+    public Voucher? Voucher { get; set; }
+
+    [Column(TypeName = "decimal(8,2)")]
+    public decimal Discount { get; set; }
 
     [Required, MaxLength(20)]
     public string Method { get; set; } = "Card";   // Card / FPX / E-Wallet (simulated) or Stripe

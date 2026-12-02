@@ -26,4 +26,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<UserToken> UserTokens => Set<UserToken>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Voucher> Vouchers => Set<Voucher>();
 }

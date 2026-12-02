@@ -22,7 +22,7 @@ public class StripeService(IConfiguration cf, ILogger<StripeService> log)
     private StripeClient Client => new(Key);
 
     // Creates a hosted Checkout Session and returns the Stripe payment page URL
-    public async Task<string> CreateCheckoutAsync(Appointment a, string successUrl, string cancelUrl)
+    public async Task<string> CreateCheckoutAsync(Appointment a, decimal amount, string successUrl, string cancelUrl, string? voucherCode = null)
     {
         var options = new SessionCreateOptions
         {
@@ -39,11 +39,12 @@ public class StripeService(IConfiguration cf, ILogger<StripeService> log)
                     PriceData = new SessionLineItemPriceDataOptions
                     {
                         Currency = "myr",
-                        UnitAmount = (long)Math.Round(a.Fee * 100),   // amount in sen
+                        UnitAmount = (long)Math.Round(amount * 100),   // amount in sen (after voucher discount)
                         ProductData = new SessionLineItemPriceDataProductDataOptions
                         {
                             Name = $"{a.Service.Name} with {a.Consultant.Name}",
-                            Description = $"{a.Reference} · {a.Date:ddd, d MMM yyyy} · {a.StartTime.Time12()} - {a.EndTime.Time12()} · {a.Mode.Text()}",
+                            Description = $"{a.Reference} · {a.Date:ddd, d MMM yyyy} · {a.StartTime.Time12()} - {a.EndTime.Time12()} · {a.Mode.Text()}"
+                                          + (voucherCode != null ? $" · voucher {voucherCode} applied" : ""),
                         },
                     },
                 },

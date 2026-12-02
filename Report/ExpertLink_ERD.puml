@@ -1,0 +1,210 @@
+@startuml ExpertLink_ERD
+' ===========================================================================
+' ExpertLink - Consultation Appointment System : Database ERD
+' (generated from Migrations/AppDbContextModelSnapshot.cs)
+' Crow's foot notation:  ||  exactly one   |o  zero or one   }o  zero or many
+' ===========================================================================
+!theme plain
+hide circle
+hide empty methods
+skinparam linetype ortho
+skinparam nodesep 90
+skinparam ranksep 70
+skinparam defaultFontName Calibri
+skinparam defaultFontSize 13
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #0F766E
+  HeaderBackgroundColor #CCFBF1
+  ArrowColor #475569
+}
+
+entity "User <<abstract>>\n(table: Users)" as User {
+  * Id : int <<PK>>
+  --
+  * Email : nvarchar(100) <<UK>>
+  * Hash : nvarchar(100)
+  * Name : nvarchar(100)
+    Phone : nvarchar(15)
+    PhotoURL : nvarchar(100)
+  * IsActive : bit
+  * EmailVerified : bit
+  * FailedLoginCount : int
+    LockoutEnd : datetime2
+  * Theme : nvarchar(10)
+  * CreatedAt : datetime2
+  * Discriminator : nvarchar(13)
+}
+
+entity "Admin" as Admin {
+  {field} (no extra columns)
+}
+
+entity "Client" as Client {
+  {field} (no extra columns)
+}
+
+entity "Consultant" as Consultant {
+    {field} Title : nvarchar(100)
+    {field} Bio : nvarchar(1000)
+    {field} Qualification : nvarchar(200)
+  {field} * YearsExperience : int
+    {field} CategoryId : int <<FK>>
+    {field} OfficeAddress : nvarchar(200)
+    {field} Latitude : float
+    {field} Longitude : float
+  {field} * IsApproved : bit
+}
+
+entity "Categories" as Categories {
+  * Id : int <<PK>>
+  --
+  * Name : nvarchar(50) <<UK>>
+    Description : nvarchar(300)
+  * Icon : nvarchar(50)
+  * IsActive : bit
+}
+
+entity "Services" as Services {
+  * Id : int <<PK>>
+  --
+  * ConsultantId : int <<FK>>
+  * Name : nvarchar(100)
+    Description : nvarchar(500)
+  * DurationMinutes : int
+  * Fee : decimal(8,2)
+  * AllowOnline : bit
+  * AllowInPerson : bit
+  * IsActive : bit
+}
+
+entity "Availabilities" as Availabilities {
+  * Id : int <<PK>>
+  --
+  * ConsultantId : int <<FK>>
+  * Day : int
+  * StartTime : time
+  * EndTime : time
+}
+
+entity "TimeOffs" as TimeOffs {
+  * Id : int <<PK>>
+  --
+  * ConsultantId : int <<FK>>
+  * Date : date
+    Reason : nvarchar(200)
+}
+
+entity "CertificatePhotos" as CertificatePhotos {
+  * Id : int <<PK>>
+  --
+  * ConsultantId : int <<FK>>
+  * PhotoURL : nvarchar(100)
+    Caption : nvarchar(100)
+  * UploadedAt : datetime2
+}
+
+entity "Appointments" as Appointments {
+  * Id : int <<PK>>
+  --
+  * ClientId : int <<FK>>
+  * ConsultantId : int <<FK>>
+  * ServiceId : int <<FK>>
+  * Date : date
+  * StartTime : time
+  * EndTime : time
+  * Mode : int
+    Concern : nvarchar(500)
+  * Status : int
+  * Fee : decimal(8,2)
+  * CreatedAt : datetime2
+    CancelReason : nvarchar(300)
+    SessionNotes : nvarchar(2000)
+    MeetingLink : nvarchar(200)
+  * CheckInCode : nvarchar(32)
+    CheckedInAt : datetime2
+  * RescheduleCount : int
+}
+
+entity "Payments" as Payments {
+  * AppointmentId : int <<PK, FK>>
+  --
+  * Amount : decimal(8,2)
+  * Method : nvarchar(20)
+  * ReferenceNo : nvarchar(30)
+    CardLast4 : nvarchar(4)
+  * Status : int
+  * PaidAt : datetime2
+    RefundedAt : datetime2
+    StripePaymentIntentId : nvarchar(100)
+}
+
+entity "Reviews" as Reviews {
+  * AppointmentId : int <<PK, FK>>
+  --
+  * Rating : int
+    Comment : nvarchar(500)
+    Reply : nvarchar(500)
+  * CreatedAt : datetime2
+}
+
+entity "ChatMessages" as ChatMessages {
+  * Id : int <<PK>>
+  --
+  * AppointmentId : int <<FK>>
+  * SenderId : int <<FK>>
+  * Content : nvarchar(1000)
+  * SentAt : datetime2
+}
+
+entity "Notifications" as Notifications {
+  * Id : int <<PK>>
+  --
+  * UserId : int <<FK>>
+  * Message : nvarchar(300)
+    Url : nvarchar(200)
+  * IsRead : bit
+  * CreatedAt : datetime2
+}
+
+entity "UserTokens" as UserTokens {
+  * Id : nvarchar(32) <<PK>>
+  --
+  * UserId : int <<FK>>
+  * Purpose : nvarchar(10)
+  * Expiry : datetime2
+}
+
+' ---------------------------------------------------------------- inheritance (TPH)
+User <|-down- Admin
+User <|-down- Client
+User <|-down- Consultant
+Admin -[hidden]right- Client
+Client -[hidden]right- Consultant
+
+' ---------------------------------------------------------------- relationships
+Consultant }o-left-o| Categories : "specialty\n(CategoryId)"
+
+Consultant ||--o{ Services : "offers"
+Consultant ||--o{ Availabilities : "works"
+Consultant ||--o{ TimeOffs : "blocks"
+Consultant ||--o{ CertificatePhotos : "uploads"
+Consultant ||--o{ Appointments : "attends\n(ConsultantId)"
+
+Client ||-down-o{ Appointments : "books\n(ClientId)"
+Services ||--o{ Appointments : "booked as\n(ServiceId)"
+
+Appointments ||--o| Payments : "paid by"
+Appointments ||--o| Reviews : "rated by"
+Appointments ||--o{ ChatMessages : "has"
+
+User ||--o{ ChatMessages : "sends\n(SenderId)"
+User ||-right-o{ Notifications : "receives"
+User ||-right-o{ UserTokens : "owns"
+
+legend bottom left
+  Dot before a column = required (NOT NULL)    <<PK>> primary key    <<FK>> foreign key    <<UK>> unique
+  Admin, Client and Consultant inherit from User (hollow arrow). EF Core stores all three in ONE Users table
+  (Table-Per-Hierarchy); the Discriminator column holds the role. Consultant columns are NULL for Admin / Client rows.
+endlegend
+@enduml

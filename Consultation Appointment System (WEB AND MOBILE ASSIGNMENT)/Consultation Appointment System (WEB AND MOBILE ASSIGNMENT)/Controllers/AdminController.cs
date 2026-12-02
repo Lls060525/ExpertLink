@@ -12,7 +12,7 @@ namespace ExpertLink.Controllers;
 // ADMIN: dashboard & reports, user maintenance, consultant approval,
 // appointment overview, review moderation.
 [Authorize(Roles = "Admin")]
-public class AdminController(AppDbContext db, Helper hp, EmailService email, NotificationService ns) : Controller
+public class AdminController(AppDbContext db, Helper hp, EmailService email, NotificationService ns, AuditService audit) : Controller
 {
     // =======================================================================
     // Dashboard + charts
@@ -52,7 +52,7 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
 
         var appts = await db.Appointments
             .Where(a => a.Date >= from)
-            .Select(a => new { a.Date, a.Status, a.Fee, Category = a.Consultant.Category!.Name, Paid = a.Payment != null && a.Payment.Status == PaymentStatus.Paid })
+            .Select(a => new { a.Date, a.Status, Amount = a.Payment != null ? a.Payment.Amount : 0, Category = a.Consultant.Category!.Name, Paid = a.Payment != null && a.Payment.Status == PaymentStatus.Paid })
             .ToListAsync();
 
         var labels = new List<string>();
@@ -64,7 +64,7 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
             labels.Add(m.ToString("MMM yyyy"));
             var inMonth = appts.Where(a => a.Date.Year == m.Year && a.Date.Month == m.Month).ToList();
             bookings.Add(inMonth.Count);
-            revenue.Add(inMonth.Where(a => a.Paid).Sum(a => a.Fee));
+            revenue.Add(inMonth.Where(a => a.Paid).Sum(a => a.Amount));
         }
 
         var status = appts.GroupBy(a => a.Status)
@@ -72,7 +72,7 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
             .OrderByDescending(x => x.count).ToList();
 
         var byCategory = appts.Where(a => a.Paid).GroupBy(a => a.Category ?? "Uncategorised")
-            .Select(g => new { label = g.Key, revenue = g.Sum(a => a.Fee) })
+            .Select(g => new { label = g.Key, revenue = g.Sum(a => a.Amount) })
             .OrderByDescending(x => x.revenue).ToList();
 
         var topConsultants = await db.Consultants
@@ -106,6 +106,8 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
                 Csv(a.Client.Name), Csv(a.Consultant.Name), Csv(a.Service.Name), a.Mode.Text(), a.Status.Text(),
                 a.Fee.ToString("0.00"), a.Payment?.Method ?? "-", a.Payment?.Status.ToString() ?? "Unpaid"));
         }
+        await audit.LogAsync(AuditActions.DataExported, "Appointment", null,
+            $"Appointments CSV ({list.Count} rows, {from?.ToString("d MMM yyyy") ?? "start"} - {to?.ToString("d MMM yyyy") ?? "now"})");
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
         return File(bytes, "text/csv", $"appointments_{DateTime.Now:yyyyMMdd}.csv");
     }
@@ -191,6 +193,7 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
         }
         u.IsActive = !u.IsActive;
         await db.SaveChangesAsync();
+        await audit.LogAsync(u.IsActive ? AuditActions.UserActivated : AuditActions.UserDeactivated, "User", u.Id, $"{u.Name} ({u.Email})");
         TempData["Info"] = $"{u.Name} has been {(u.IsActive ? "activated" : "deactivated")}.";
         return RedirectToAction("UserDetail", new { id });
     }
@@ -203,6 +206,7 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
         u.LockoutEnd = null;
         u.FailedLoginCount = 0;
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.UserUnlocked, "User", u.Id, $"{u.Name} ({u.Email})");
         TempData["Info"] = $"{u.Name}'s account has been unlocked.";
         return RedirectToAction("UserDetail", new { id });
     }
@@ -220,6 +224,7 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
             await ns.NotifyAsync(c.Id, "Congratulations! Your consultant profile has been approved and is now listed.", "/Consultant/Dashboard");
             email.Send(c.Email, "Your ExpertLink consultant application is approved",
                 EmailService.Template("Application approved", $"<p>Hi {WebUtility.HtmlEncode(c.Name)},</p><p>Your consultant profile is now visible to clients. Remember to set up your services and weekly availability so clients can book you.</p>"));
+            await audit.LogAsync(AuditActions.ConsultantApproved, "User", c.Id, $"{c.Name} ({c.Email})");
             TempData["Info"] = $"{c.Name} has been approved.";
         }
         else
@@ -229,6 +234,7 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
             await db.SaveChangesAsync();
             email.Send(c.Email, "Your ExpertLink consultant application",
                 EmailService.Template("Application not approved", $"<p>Hi {WebUtility.HtmlEncode(c.Name)},</p><p>We are unable to approve your consultant application at this time. Please contact us for more information.</p>"));
+            await audit.LogAsync(AuditActions.ConsultantRejected, "User", c.Id, $"{c.Name} ({c.Email})");
             TempData["Info"] = $"{c.Name}'s application has been rejected.";
         }
         return RedirectToAction("UserDetail", new { id });
@@ -257,6 +263,7 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
             EmailService.Template("An account has been created for you",
                 $"<p>Hi {WebUtility.HtmlEncode(u.Name)},</p><p>An administrator created a <b>{u.Role}</b> account for you. Log in with this email and the temporary password given to you, then change your password.</p>"));
 
+        await audit.LogAsync(AuditActions.UserCreated, "User", u.Id, $"{u.Role} account for {u.Name} ({u.Email})");
         TempData["Info"] = $"{u.Role} account for {u.Name} created.";
         return RedirectToAction("Users");
     }
@@ -305,8 +312,92 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
         {
             db.Reviews.Remove(r);
             await db.SaveChangesAsync();
+            await audit.LogAsync(AuditActions.ReviewDeleted, "Appointment", r.AppointmentId, $"Removed {r.Rating}-star review: {r.Comment}");
             TempData["Info"] = "Review removed.";
         }
         return RedirectToAction("Reviews");
+    }
+
+    // =======================================================================
+    // Summary report: on-screen preview + PDF (QuestPDF)
+    // =======================================================================
+    public async Task<IActionResult> Report(DateOnly? from, DateOnly? to, [FromServices] ReportService reports)
+    {
+        var (f, t, error) = ReportService.Range(from, to);
+        ViewBag.RangeError = error;
+        var data = await reports.BuildAdminAsync(f, t, User.Identity?.Name ?? "Admin");
+        return View(data);
+    }
+
+    public async Task<IActionResult> ReportPdf(DateOnly? from, DateOnly? to, bool download, [FromServices] ReportService reports)
+    {
+        var (f, t, _) = ReportService.Range(from, to);
+        var data = await reports.BuildAdminAsync(f, t, User.Identity?.Name ?? "Admin");
+        var pdf = reports.AdminPdf(data);
+        await audit.LogAsync(AuditActions.ReportGenerated, "Report", null, $"Business summary {f:d MMM yyyy} - {t:d MMM yyyy}");
+        return download
+            ? File(pdf, "application/pdf", $"ExpertLink_Business_Report_{f:yyyyMMdd}-{t:yyyyMMdd}.pdf")
+            : File(pdf, "application/pdf");   // opens in the browser's PDF viewer
+    }
+
+    // =======================================================================
+    // Audit log: search / filter / paging + CSV export
+    // =======================================================================
+    private IQueryable<AuditLog> AuditQuery(string? search, string? type, string? role, DateOnly? from, DateOnly? to)
+    {
+        var q = db.AuditLogs.AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.Trim();
+            q = q.Where(l => l.UserName.Contains(s) || (l.Details != null && l.Details.Contains(s)) ||
+                             (l.EntityId != null && l.EntityId == s) || (l.IpAddress != null && l.IpAddress.Contains(s)));
+        }
+        if (!string.IsNullOrWhiteSpace(type)) q = q.Where(l => l.Action == type);
+        if (!string.IsNullOrWhiteSpace(role)) q = q.Where(l => l.Role == role);
+        if (from != null)
+        {
+            var start = from.Value.ToDateTime(TimeOnly.MinValue);
+            q = q.Where(l => l.CreatedAt >= start);
+        }
+        if (to != null)
+        {
+            var end = to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            q = q.Where(l => l.CreatedAt < end);
+        }
+        return q.OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id);
+    }
+
+    public async Task<IActionResult> AuditLog(string? search, string? type, string? role, DateOnly? from, DateOnly? to, int page = 1)
+    {
+        ViewBag.Search = search;
+        ViewBag.Type = type;
+        ViewBag.Role = role;
+        ViewBag.From = from;
+        ViewBag.To = to;
+
+        var since = DateTime.Now.AddHours(-24);
+        ViewBag.Last24h = await db.AuditLogs.CountAsync(l => l.CreatedAt >= since);
+        ViewBag.Failed24h = await db.AuditLogs.CountAsync(l => l.CreatedAt >= since &&
+            (l.Action == AuditActions.LoginFailed || l.Action == AuditActions.LoginBlocked || l.Action == AuditActions.AccountLocked));
+        ViewBag.Total = await db.AuditLogs.CountAsync();
+
+        var result = await PagedList<AuditLog>.CreateAsync(AuditQuery(search, type, role, from, to), page, 20);
+        return View(result);
+    }
+
+    public async Task<IActionResult> AuditLogCsv(string? search, string? type, string? role, DateOnly? from, DateOnly? to)
+    {
+        var list = await AuditQuery(search, type, role, from, to).Take(10000).ToListAsync();
+
+        static string Csv(string? s) => "\"" + (s ?? "").Replace("\"", "\"\"") + "\"";
+        var sb = new StringBuilder();
+        sb.AppendLine("Time,User,Role,Action,Entity,Entity Id,Details,IP Address");
+        foreach (var l in list)
+            sb.AppendLine(string.Join(",", l.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"), Csv(l.UserName), l.Role, Csv(l.Action),
+                Csv(l.Entity), Csv(l.EntityId), Csv(l.Details), Csv(l.IpAddress)));
+
+        await audit.LogAsync(AuditActions.DataExported, "AuditLog", null, $"Audit log CSV ({list.Count} rows)");
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+        return File(bytes, "text/csv", $"audit_log_{DateTime.Now:yyyyMMdd_HHmm}.csv");
     }
 }

@@ -1,0 +1,26 @@
+@model VoucherVM
+@{
+    ViewData["Title"] = "New Voucher";
+}
+<div class="card-soft p-4 p-md-5 mx-auto" style="max-width:860px">
+    <h4 class="fw-bold mb-1"><i class="bi bi-plus-circle text-primary"></i> New Voucher</h4>
+    @if (ViewBag.Used != null)
+    {
+        <p class="text-muted small mb-4">Redeemed <b>@ViewBag.Used</b> time(s) so far. Changes only affect future payments.</p>
+    }
+    else
+    {
+        <p class="text-muted small mb-4">Clients enter this code on the payment page.</p>
+    }
+    <form asp-action="Create" method="post" novalidate>
+        <partial name="_Form" model="Model" />
+        <div class="d-flex gap-2 mt-4">
+            <button class="btn btn-primary">Create</button>
+            <a asp-action="Index" class="btn btn-light">Cancel</a>
+        </div>
+    </form>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/voucher-form.js" asp-append-version="true"></script>
+}

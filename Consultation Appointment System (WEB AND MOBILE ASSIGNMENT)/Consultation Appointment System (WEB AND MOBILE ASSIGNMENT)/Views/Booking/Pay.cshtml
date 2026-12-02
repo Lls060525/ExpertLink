@@ -13,6 +13,7 @@
     <div class="col-lg-7">
         <form asp-action="Pay" method="post" class="card-soft p-4" novalidate id="payForm">
             <input type="hidden" asp-for="AppointmentId" />
+            <input type="hidden" asp-for="VoucherCode" />
             <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
             <label class="form-label fw-semibold">Payment method</label>
             <div class="row g-2 mb-4">
@@ -101,7 +102,24 @@
             <div class="summary-row"><span class="text-muted">Date</span><b>@a.Date.ToString("ddd, d MMM yyyy")</b></div>
             <div class="summary-row"><span class="text-muted">Time</span><b>@a.StartTime.Time12() - @a.EndTime.Time12()</b></div>
             <div class="summary-row"><span class="text-muted">Mode</span><b><i class="bi @a.Mode.Icon()"></i> @a.Mode.Text()</b></div>
-            <div class="summary-row fs-5"><span>Total</span><b class="text-primary">@Helper.Money(a.Fee)</b></div>
+            <div class="summary-row"><span class="text-muted">Session fee</span><b>@Helper.Money(a.Fee)</b></div>
+            <div class="summary-row text-success d-none" id="discountRow"><span>Voucher <b id="discountCode"></b></span><b id="discountAmt"></b></div>
+            <div class="summary-row fs-5"><span>Total</span><b class="text-primary" id="totalAmt">@Helper.Money(a.Fee)</b></div>
+
+            <hr />
+            <label class="form-label fw-semibold small" for="voucherInput"><i class="bi bi-ticket-perforated"></i> Have a voucher?</label>
+            <div id="voucherForm">
+                <div class="input-group">
+                    <input id="voucherInput" class="form-control text-uppercase" maxlength="20" placeholder="Enter code" autocomplete="off" />
+                    <button type="button" class="btn btn-outline-primary" id="voucherApply">Apply</button>
+                </div>
+            </div>
+            <div class="voucher-applied d-none d-flex justify-content-between align-items-center gap-2" id="voucherDone">
+                <div class="small"><i class="bi bi-check-circle-fill text-success"></i> <span class="voucher-code" id="voucherShown"></span><div class="text-muted mt-1" id="voucherMsg"></div></div>
+                <button type="button" class="btn btn-sm btn-link text-danger" id="voucherRemove">Remove</button>
+            </div>
+            <div class="small text-danger mt-1" id="voucherError">@Html.ValidationMessageFor(m => m.VoucherCode)</div>
+            <div class="small text-muted mt-1">Try <code>WELCOME10</code> or <code>SAVE20</code> (demo vouchers).</div>
         </div>
     </div>
 </div>
@@ -111,7 +129,8 @@
         (function () {
             // ---- show the section of the selected method; disable hidden inputs so they are not validated / posted
             const form = document.getElementById('payForm');
-            const payBtn = document.getElementById('payBtn'), payLabel = payBtn.innerHTML;
+            const payBtn = document.getElementById('payBtn');
+            let payLabel = payBtn.innerHTML;
             const stripeLabel = '<i class="bi bi-box-arrow-up-right"></i> Continue to Stripe';
             function switchMethod() {
                 const m = form.querySelector('input[name=Method]:checked')?.value || 'Card';
@@ -141,6 +160,54 @@
                 exp.value = d;
                 document.getElementById('pvExp').textContent = d || 'MM/YY';
             });
+
+            // ---- voucher: "Apply" checks the code on the server (AJAX) and updates the totals.
+            //      The code is sent again with the payment and re-checked there.
+            const vInput = document.getElementById('voucherInput'), vHidden = document.getElementById('VoucherCode'),
+                  vErr = document.getElementById('voucherError'), vApply = document.getElementById('voucherApply');
+            const fullTotal = document.getElementById('totalAmt').textContent;
+            const token = form.querySelector('input[name=__RequestVerificationToken]').value;
+            function setPayLabel(total) {
+                payLabel = '<i class="bi bi-shield-lock"></i> Pay ' + total;
+                switchMethod();
+            }
+            function showVoucher(r) {
+                const on = !!r;
+                vHidden.value = on ? r.code : '';
+                document.getElementById('voucherForm').classList.toggle('d-none', on);
+                document.getElementById('voucherDone').classList.toggle('d-none', !on);
+                document.getElementById('discountRow').classList.toggle('d-none', !on);
+                if (on) {
+                    document.getElementById('voucherShown').textContent = r.code;
+                    document.getElementById('voucherMsg').textContent = r.message;
+                    document.getElementById('discountCode').textContent = r.code;
+                    document.getElementById('discountAmt').textContent = '-' + r.discount;
+                }
+                document.getElementById('totalAmt').textContent = on ? r.total : fullTotal;
+                setPayLabel(on ? r.total : fullTotal);
+            }
+            async function applyVoucher(code) {
+                code = (code || '').trim().toUpperCase();
+                if (!code) { vErr.textContent = 'Please enter a voucher code.'; return; }
+                vApply.disabled = true;
+                vErr.textContent = '';
+                try {
+                    const res = await fetch('@Url.Action("ApplyVoucher")', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+                        body: new URLSearchParams({ id: '@a.Id', code, __RequestVerificationToken: token })
+                    });
+                    const r = await res.json();
+                    if (r.ok) { showVoucher(r); app.toast(`Voucher ${r.code} applied: you save ${r.discount}.`, { type: 'success', icon: 'bi-ticket-perforated' }); }
+                    else { showVoucher(null); vErr.textContent = r.message; }
+                } catch { vErr.textContent = 'Could not check the voucher. Please try again.'; }
+                vApply.disabled = false;
+            }
+            vApply.addEventListener('click', () => applyVoucher(vInput.value));
+            vInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyVoucher(vInput.value); } });
+            vInput.addEventListener('input', () => vInput.value = vInput.value.toUpperCase().replace(/\s/g, ''));
+            document.getElementById('voucherRemove').addEventListener('click', () => { showVoucher(null); vInput.value = ''; vInput.focus(); });
+            if (vHidden.value) { vInput.value = vHidden.value; applyVoucher(vHidden.value); }   // keep it after a failed submit
 
             // ---- countdown until the reserved slot is released
             const cd = document.getElementById('countdown');

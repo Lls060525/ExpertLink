@@ -17,7 +17,7 @@
                         <span class="input-group-text bg-white border-0"><i class="bi bi-search text-muted"></i></span>
                         <input name="Search" class="form-control" placeholder="Try &quot;tax&quot;, &quot;resume&quot; or a name..." data-search />
                     </div>
-                    <select name="CategoryId" class="form-select" style="max-width:220px">
+                    <select name="CategoryId" class="form-select hero-cat">
                         <option value="">All specialties</option>
                         @foreach (var c in categories)
                         {
@@ -26,10 +26,10 @@
                     </select>
                     <button class="btn btn-primary px-4">Search</button>
                 </form>
-                <div class="d-flex gap-5 mt-4">
+                <div class="hero-stats mt-4">
                     <div><div class="hero-stat">@stats.Consultants</div><small class="opacity-75">Consultants</small></div>
-                    <div><div class="hero-stat">@stats.Sessions</div><small class="opacity-75">Sessions completed</small></div>
-                    <div><div class="hero-stat">@(((double)stats.Rating).ToString("0.0")) <i class="bi bi-star-fill text-warning fs-5"></i></div><small class="opacity-75">Average rating</small></div>
+                    <div><div class="hero-stat">@stats.Sessions</div><small class="opacity-75">Sessions done</small></div>
+                    <div><div class="hero-stat">@(((double)stats.Rating).ToString("0.0")) <i class="bi bi-star-fill text-warning"></i></div><small class="opacity-75">Avg. rating</small></div>
                 </div>
             </div>
             <div class="col-lg-5 d-none d-lg-block">
@@ -52,7 +52,7 @@
     <div class="row g-3">
         @foreach (var c in categories)
         {
-            <div class="col-sm-6 col-lg-3">
+            <div class="col-6 col-lg-3">
                 <a class="cat-tile" asp-controller="Consultants" asp-action="Index" asp-route-CategoryId="@c.Id">
                     <span class="icon-circle"><i class="bi @c.Icon"></i></span>
                     <span><b>@c.Name</b><br /><small class="text-muted">@c.Count consultant(s)</small></span>
@@ -67,7 +67,7 @@
         <div><h2 class="page-title mb-0">Top-rated consultants</h2><p class="text-muted mb-0">Highly rated by clients like you.</p></div>
         <a asp-controller="Consultants" asp-action="Index" class="btn btn-outline-primary btn-sm">View all <i class="bi bi-arrow-right"></i></a>
     </div>
-    <div class="row g-3">
+    <div class="row g-3 scroll-x-mobile">
         @foreach (var c in top)
         {
             <div class="col-sm-6 col-lg-3"><partial name="_ConsultantCard" model="c" /></div>

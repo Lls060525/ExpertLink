@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using ExpertLink.Data;
 using ExpertLink.Models;
 using ExpertLink.Services;
@@ -12,7 +13,7 @@ namespace ExpertLink.Controllers;
 // consultant processing (confirm / reject / check-in / complete / no-show),
 // client review.
 [Authorize]
-public class AppointmentController(AppDbContext db, SlotService slots, NotificationService ns, EmailService email, StripeService stripe) : Controller
+public class AppointmentController(AppDbContext db, SlotService slots, NotificationService ns, EmailService email, StripeService stripe, AuditService audit) : Controller
 {
     private int Me => User.GetUserId();
 
@@ -83,6 +84,53 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
     }
 
     // =======================================================================
+    // Add to calendar: standard iCalendar (.ics) file for Outlook / Apple /
+    // Google Calendar, with a 1-hour pop-up alarm. Works for client and consultant.
+    // =======================================================================
+    public async Task<IActionResult> Calendar(int id)
+    {
+        var a = await Visible().FirstOrDefaultAsync(x => x.Id == id);
+        if (a == null) return NotFound();
+        if (a.Payment == null || a.Status is not (AppointmentStatus.Pending or AppointmentStatus.Confirmed or AppointmentStatus.CheckedIn))
+        {
+            TempData["Error"] = "Only upcoming paid appointments can be added to a calendar.";
+            return RedirectToAction("Details", new { id });
+        }
+
+        static string Esc(string? s) => (s ?? "").Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r", "").Replace("\n", "\\n");
+        static string Utc(DateTime d) => d.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss'Z'");
+
+        var other = User.IsInRole("Consultant") ? a.Client.Name : a.Consultant.Name;
+        var location = a.Mode == ConsultationMode.Online
+            ? a.MeetingLink ?? "Online (link on the ExpertLink appointment page)"
+            : a.Consultant.OfficeAddress ?? "Consultant's office";
+        var url = Url.Action("Details", "Appointment", new { id = a.Id }, Request.Scheme)!;
+        var desc = $"ExpertLink booking {a.Reference}\n{a.Service.Name} with {other} ({a.Mode.Text()})" +
+                   (a.Concern != null ? $"\nConcern: {a.Concern}" : "") + $"\n{url}";
+
+        var lines = new[]
+        {
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ExpertLink//Consultation Appointment System//EN",
+            "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+            "BEGIN:VEVENT",
+            $"UID:{a.Reference}@expertlink",
+            $"SEQUENCE:{a.RescheduleCount}",                 // re-importing after a reschedule updates the event
+            $"DTSTAMP:{Utc(DateTime.Now)}",
+            $"DTSTART:{Utc(a.StartDateTime)}",
+            $"DTEND:{Utc(a.Date.ToDateTime(a.EndTime))}",
+            $"SUMMARY:{Esc($"{a.Service.Name} with {other}")}",
+            $"LOCATION:{Esc(location)}",
+            $"DESCRIPTION:{Esc(desc)}",
+            $"URL:{url}",
+            $"STATUS:{(a.Status == AppointmentStatus.Pending ? "TENTATIVE" : "CONFIRMED")}",
+            "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:ExpertLink session in 1 hour", "TRIGGER:-PT1H", "END:VALARM",
+            "END:VEVENT", "END:VCALENDAR"
+        };
+        var bytes = Encoding.UTF8.GetBytes(string.Join("\r\n", lines) + "\r\n");
+        return File(bytes, "text/calendar", $"{a.Reference}.ics");
+    }
+
+    // =======================================================================
     // Consultant actions
     // =======================================================================
     private async Task<Appointment?> FindForConsultant(int id) =>
@@ -120,6 +168,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
             (a.MeetingLink != null ? $"<p>Meeting link: <a href='{WebUtility.HtmlEncode(a.MeetingLink)}'>{WebUtility.HtmlEncode(a.MeetingLink)}</a></p>" : "<p>Please show your QR e-ticket at the reception when you arrive.</p>"),
             "View Appointment", link));
 
+        await audit.LogAsync(AuditActions.AppointmentConfirmed, "Appointment", a.Id, $"{a.Reference} on {a.Date:d MMM yyyy} {a.StartTime.Time12()} ({a.Mode.Text()})");
         TempData["Info"] = $"{a.Reference} confirmed.";
         return RedirectToAction("Details", new { id = a.Id });
     }
@@ -148,8 +197,9 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
 
         await ns.NotifyAsync(a.ClientId, $"Sorry, {a.Consultant.Name} is unable to take {a.Reference}. A full refund has been issued.", $"/Appointment/Details/{a.Id}");
         email.Send(a.Client.Email, $"Appointment not accepted - {a.Reference}", EmailService.Template("Appointment not accepted",
-            $"<p>Hi {WebUtility.HtmlEncode(a.Client.Name)},</p><p>Unfortunately {WebUtility.HtmlEncode(a.Consultant.Name)} is unable to take your session on {a.Date:d MMM yyyy} at {a.StartTime.Time12()}.</p><p>Reason: <i>{WebUtility.HtmlEncode(a.CancelReason)}</i></p><p>A full refund of <b>{Helper.Money(a.Fee)}</b> has been issued.</p>"));
+            $"<p>Hi {WebUtility.HtmlEncode(a.Client.Name)},</p><p>Unfortunately {WebUtility.HtmlEncode(a.Consultant.Name)} is unable to take your session on {a.Date:d MMM yyyy} at {a.StartTime.Time12()}.</p><p>Reason: <i>{WebUtility.HtmlEncode(a.CancelReason)}</i></p><p>A full refund of <b>{Helper.Money(a.Payment?.Amount ?? a.Fee)}</b> has been issued.</p>"));
 
+        await audit.LogAsync(AuditActions.AppointmentRejected, "Appointment", a.Id, $"{a.Reference} refunded {Helper.Money(a.Payment?.Amount ?? a.Fee)}. Reason: {a.CancelReason}");
         TempData["Info"] = $"{a.Reference} rejected and refunded.";
         if (stripeFailed) TempData["Error"] = "The Stripe refund could not be processed automatically - please refund it in the Stripe Dashboard.";
         return RedirectToAction("Details", new { id = a.Id });
@@ -177,6 +227,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
         await db.SaveChangesAsync();
 
         await ns.NotifyAsync(a.ClientId, $"Your session {a.Reference} is completed. How was it? Leave a review for {a.Consultant.Name}!", $"/Appointment/Details/{a.Id}#review");
+        await audit.LogAsync(AuditActions.AppointmentCompleted, "Appointment", a.Id, a.Reference);
         TempData["Info"] = $"{a.Reference} marked as completed.";
         return RedirectToAction("Details", new { id = a.Id });
     }
@@ -194,6 +245,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
         a.Status = AppointmentStatus.NoShow;
         await db.SaveChangesAsync();
         await ns.NotifyAsync(a.ClientId, $"You were marked as a no-show for {a.Reference}.", $"/Appointment/Details/{a.Id}");
+        await audit.LogAsync(AuditActions.AppointmentNoShow, "Appointment", a.Id, a.Reference);
         TempData["Info"] = $"{a.Reference} marked as no-show.";
         return RedirectToAction("Details", new { id = a.Id });
     }
@@ -228,6 +280,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
         a.Status = AppointmentStatus.CheckedIn;
         a.CheckedInAt = DateTime.Now;
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.CheckedIn, "Appointment", a.Id, $"{a.Reference} - {a.Client.Name} (QR scan)");
         await ns.NotifyAsync(a.ClientId, $"You have checked in for {a.Reference}. Enjoy your session!", $"/Appointment/Details/{a.Id}");
 
         return Json(new
@@ -263,6 +316,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
         await db.SaveChangesAsync();
         await ns.NotifyAsync(a.ConsultantId, $"{a.Client.Name} left a {vm.Rating}-star review.", "/Consultant/Reviews");
 
+        await audit.LogAsync(AuditActions.ReviewPosted, "Appointment", a.Id, $"{vm.Rating}-star review for {a.Reference}");
         TempData["Info"] = "Thank you for your review!";
         return RedirectToAction("Details", new { id = a.Id });
     }

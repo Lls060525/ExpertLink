@@ -11,7 +11,7 @@ namespace ExpertLink.Controllers;
 
 // SECURITY MODULE: login, logout, registration, e-mail verification,
 // password reset/change, profile, captcha, temporary login blocking.
-public class AccountController(AppDbContext db, Helper hp, EmailService email, CaptchaService captcha, NotificationService ns) : Controller
+public class AccountController(AppDbContext db, Helper hp, EmailService email, CaptchaService captcha, NotificationService ns, AuditService audit) : Controller
 {
     private const int MaxFailedAttempts = 3;
     private const int LockoutMinutes = 5;
@@ -75,11 +75,13 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
             if (u == null)
             {
                 ModelState.AddModelError("", "Invalid email or password.");
+                await audit.LogAsync(AuditActions.LoginFailed, "User", null, $"Unknown email: {mail}");
             }
             else if (u.LockoutEnd != null && u.LockoutEnd > DateTime.Now)
             {
                 var mins = Math.Ceiling((u.LockoutEnd.Value - DateTime.Now).TotalMinutes);
                 ModelState.AddModelError("", $"Your account is temporarily locked because of too many failed attempts. Please try again in {mins} minute(s).");
+                await audit.LogAsync(AuditActions.LoginBlocked, "User", u.Id, $"Login attempt while locked ({mins} min left)", u);
             }
             else if (!hp.VerifyPassword(u.Hash, vm.Password))
             {
@@ -95,6 +97,10 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
                     ModelState.AddModelError("", $"Invalid email or password. {MaxFailedAttempts - u.FailedLoginCount} attempt(s) left before your account is temporarily locked.");
                 }
                 await db.SaveChangesAsync();
+                if (u.LockoutEnd != null)
+                    await audit.LogAsync(AuditActions.AccountLocked, "User", u.Id, $"Locked for {LockoutMinutes} minutes after {MaxFailedAttempts} wrong passwords", u);
+                else
+                    await audit.LogAsync(AuditActions.LoginFailed, "User", u.Id, $"Wrong password ({u.FailedLoginCount}/{MaxFailedAttempts})", u);
             }
             else if (!u.IsActive)
             {
@@ -121,6 +127,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         HttpContext.Session.Remove("LoginFails");
 
         await hp.SignIn(u, vm.RememberMe);
+        await audit.LogAsync(AuditActions.Login, "User", u.Id, vm.RememberMe ? "Signed in (remember me)" : "Signed in", u);
         hp.SetThemeCookie(u.Theme);
         TempData["Info"] = $"Welcome back, {u.Name}!";
 
@@ -132,6 +139,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
     [HttpPost, Authorize, ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
+        await audit.LogAsync(AuditActions.Logout, "User", User.GetUserId());
         await hp.SignOut();
         TempData["Info"] = "You have been logged out.";
         return RedirectToAction("Index", "Home");
@@ -166,6 +174,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
 
         db.Clients.Add(c);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.Registered, "User", c.Id, "New client account", c);
 
         await SendVerificationEmail(c);
         return RedirectToAction("Login");
@@ -211,6 +220,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
 
         db.Consultants.Add(c);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.Registered, "User", c.Id, "New consultant application (pending approval)", c);
 
         await ns.NotifyAdminsAsync($"New consultant application from {c.Name}.", $"/Admin/UserDetail/{c.Id}");
         await SendVerificationEmail(c);
@@ -273,6 +283,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         db.UserTokens.Remove(t);
         await db.SaveChangesAsync();
 
+        await audit.LogAsync(AuditActions.EmailVerified, "User", t.User.Id, null, t.User);
         TempData["Info"] = t.User is Consultant
             ? "Email verified! You can now log in and complete your profile while the admin reviews your application."
             : "Email verified! You can now log in.";
@@ -326,6 +337,9 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
                 TempData["DemoLink"] = link;
         }
 
+        await audit.LogAsync(AuditActions.PasswordResetRequested, "User", u?.Id,
+            u != null ? $"Reset link sent to {u.Email}" : $"Unknown email: {mail}", u);
+
         // Same message whether or not the e-mail exists (prevents account enumeration)
         TempData["Info"] = "If the email is registered, a password reset link has been sent to it.";
         return RedirectToAction("Login");
@@ -360,6 +374,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         db.UserTokens.RemoveRange(db.UserTokens.Where(x => x.UserId == t.UserId && x.Purpose == "Reset"));
         await db.SaveChangesAsync();
 
+        await audit.LogAsync(AuditActions.PasswordReset, "User", t.User.Id, "Password reset via email link", t.User);
         TempData["Info"] = "Your password has been reset. Please log in with your new password.";
         return RedirectToAction("Login");
     }
@@ -388,6 +403,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         email.Send(u.Email, "Your ExpertLink password was changed",
             EmailService.Template("Password changed", $"<p>Hi {WebUtility.HtmlEncode(u.Name)},</p><p>Your password was changed on {DateTime.Now:d MMM yyyy, h:mm tt}. If this was not you, please reset your password immediately.</p>"));
 
+        await audit.LogAsync(AuditActions.PasswordChanged, "User", u.Id);
         TempData["Info"] = "Password changed successfully.";
         return RedirectToAction("Profile");
     }
@@ -438,6 +454,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         }
         await db.SaveChangesAsync();
         await hp.RefreshSignIn(u);
+        await audit.LogAsync(AuditActions.ProfileUpdated, "User", u.Id);
 
         TempData["Info"] = "Profile updated.";
         return RedirectToAction("Profile");

@@ -14,6 +14,7 @@
     bool fullRefund = a.StartDateTime >= now.AddHours(BookingController.FreeCancelHours);
     bool showTicket = paid && a.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed or AppointmentStatus.CheckedIn;
     bool started = a.StartDateTime <= now;
+    bool canCalendar = paid && a.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed or AppointmentStatus.CheckedIn;
     string Step(bool done) => done ? "done" : "";
 }
 <a asp-action="Index" class="small"><i class="bi bi-arrow-left"></i> Back to appointments</a>
@@ -126,9 +127,9 @@
                     {
                         <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal"><i class="bi bi-x-circle"></i> Cancel</button>
                     }
-                    @if (paid && a.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed)
+                    @if (canCalendar)
                     {
-                        <button class="btn btn-light" id="icsBtn"><i class="bi bi-calendar-plus"></i> Add to Calendar</button>
+                        <partial name="_CalendarButton" model="a" />
                     }
                     @if (!active && a.Status != AppointmentStatus.Completed)
                     {
@@ -195,6 +196,10 @@
                     @if (a.Status == AppointmentStatus.Confirmed && a.Date == DateOnly.FromDateTime(now))
                     {
                         <a asp-action="Scanner" class="btn btn-outline-primary"><i class="bi bi-qr-code-scan"></i> Scan Check-In</a>
+                    }
+                    @if (canCalendar)
+                    {
+                        <partial name="_CalendarButton" model="a" />
                     }
                     @if (a.Status == AppointmentStatus.Confirmed && a.StartDateTime.AddMinutes(15) <= now)
                     {
@@ -302,7 +307,7 @@
                     @if (paid)
                     {
                         <div class="alert @(fullRefund ? "alert-success" : "alert-warning") small">
-                            @if (fullRefund) { <span><i class="bi bi-check-circle"></i> You will receive a <b>full refund of @Helper.Money(a.Fee)</b>.</span> }
+                            @if (fullRefund) { <span><i class="bi bi-check-circle"></i> You will receive a <b>full refund of @Helper.Money(a.Payment?.Amount ?? a.Fee)</b>.</span> }
                             else { <span><i class="bi bi-exclamation-triangle"></i> This session starts in less than @BookingController.FreeCancelHours hours. <b>No refund</b> will be given.</span> }
                         </div>
                     }
@@ -343,7 +348,7 @@
                 <div class="modal-header"><h5 class="modal-title">Reject / cancel appointment</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
                 <div class="modal-body">
                     <input type="hidden" name="AppointmentId" value="@a.Id" />
-                    <div class="alert alert-warning small">The client will receive a full refund of @Helper.Money(a.Fee).</div>
+                    <div class="alert alert-warning small">The client will receive a full refund of @Helper.Money(a.Payment?.Amount ?? a.Fee).</div>
                     <label class="form-label" for="rejectReason">Reason (shown to the client)</label>
                     <textarea name="Reason" id="rejectReason" class="form-control" rows="3" maxlength="300" required></textarea>
                 </div>
@@ -382,29 +387,6 @@
                     link.click();
                 });
             })();
-        </script>
-    }
-    @if (isClient)
-    {
-        <script>
-            // Add to calendar (.ics file generated in the browser)
-            document.getElementById('icsBtn')?.addEventListener('click', () => {
-                const fmt = s => s.replace(/[-:]/g, '');
-                const ics = [
-                    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ExpertLink//EN', 'BEGIN:VEVENT',
-                    'UID:' + @Json.Serialize(a.Reference) + '@@expertlink',
-                    'DTSTART:' + fmt(@Json.Serialize(a.Date.ToString("yyyy-MM-dd") + "T" + a.StartTime.ToString("HH:mm") + "00")),
-                    'DTEND:' + fmt(@Json.Serialize(a.Date.ToString("yyyy-MM-dd") + "T" + a.EndTime.ToString("HH:mm") + "00")),
-                    'SUMMARY:' + @Json.Serialize(a.Service.Name + " with " + a.Consultant.Name),
-                    'LOCATION:' + @Json.Serialize(a.Mode == ConsultationMode.Online ? (a.MeetingLink ?? "Online") : (a.Consultant.OfficeAddress ?? "")),
-                    'DESCRIPTION:Booking ' + @Json.Serialize(a.Reference),
-                    'END:VEVENT', 'END:VCALENDAR'
-                ].join('\r\n');
-                const link = document.createElement('a');
-                link.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
-                link.download = @Json.Serialize(a.Reference + ".ics");
-                link.click();
-            });
         </script>
     }
     <script src="~/js/chat.js" asp-append-version="true"></script>

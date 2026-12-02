@@ -1,7 +1,12 @@
 @* Self-written photo editor: choose file or capture from webcam, then zoom / pan / rotate / flip
    and crop to a square. The result is put back into the file input as a JPEG (DataTransfer). *@
 @model string
-<div class="modal fade" id="photoEditor" tabindex="-1" data-input="@Model">
+@{
+    // Face check: consultants' photos are public on the directory, so a clear face is REQUIRED.
+    // Clients (and admins) only get a warning and may still use the photo.
+    var faceStrict = User.IsInRole("Consultant") || ViewContext.RouteData.Values["action"]?.ToString() == "RegisterConsultant";
+}
+<div class="modal fade" id="photoEditor" tabindex="-1" data-input="@Model" data-face="@(faceStrict ? "strict" : "warn")">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
             <div class="modal-header">
@@ -17,6 +22,7 @@
                             <div class="pe-mask"></div>
                         </div>
                         <div class="small text-muted mt-1"><i class="bi bi-arrows-move"></i> Drag to reposition · scroll to zoom</div>
+                        <div id="peFace" class="pe-face small mt-2" role="status" aria-live="polite"></div>
                     </div>
                     <div class="col-md-5">
                         <div class="d-grid gap-2">
@@ -38,6 +44,17 @@
                         <div class="form-check form-switch mt-3">
                             <input class="form-check-input" type="checkbox" id="peGray" />
                             <label class="form-check-label small" for="peGray">Black &amp; white</label>
+                        </div>
+                        <div class="alert alert-light border small mt-3 mb-0">
+                            <i class="bi bi-person-bounding-box"></i>
+                            @if (faceStrict)
+                            {
+                                <span><b>A clear photo of your face is required.</b> Clients see this photo when choosing a consultant. Only you, facing the camera, inside the circle.</span>
+                            }
+                            else
+                            {
+                                <span>Tip: use a clear photo of your face, so consultants can recognise you.</span>
+                            }
                         </div>
                     </div>
                 </div>

@@ -72,6 +72,10 @@ public class Appointment
 
     public int RescheduleCount { get; set; }
 
+    // Set by ReminderService so each e-mail reminder is only sent once
+    public bool Reminder24Sent { get; set; }
+    public bool Reminder1Sent { get; set; }
+
     public Payment? Payment { get; set; }
     public Review? Review { get; set; }
     public List<ChatMessage> Messages { get; set; } = [];

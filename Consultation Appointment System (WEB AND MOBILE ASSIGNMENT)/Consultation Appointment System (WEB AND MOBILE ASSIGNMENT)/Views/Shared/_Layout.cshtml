@@ -18,6 +18,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - ExpertLink</title>
     <link rel="icon" href="~/images/logo.svg" type="image/svg+xml" />
+    @* Progressive Web App (installable on phones / desktop) *@
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#0f766e" />
+    <meta name="description" content="ExpertLink - find verified consultants, book sessions, pay online and chat." />
+    <link rel="apple-touch-icon" href="~/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ExpertLink" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
@@ -25,24 +34,54 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
-<body class="d-flex flex-column min-vh-100" data-user-id="@(authed ? User.GetUserId() : 0)">
+<body class="d-flex flex-column min-vh-100 has-bottom-nav" data-user-id="@(authed ? User.GetUserId() : 0)">
     <nav class="navbar navbar-expand-lg sticky-top app-nav">
         <div class="container">
             <a class="navbar-brand brand" asp-controller="Home" asp-action="Index">
                 <img src="~/images/logo.svg" alt="" width="30" height="30" /> Expert<span>Link</span>
             </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="mainNav">
+            @* Mobile top bar: notification bell (consultant / admin - clients have it in the bottom bar) + menu button *@
+            <div class="d-flex align-items-center gap-1 d-lg-none ms-auto">
+                @if (authed && !User.IsInRole("Client"))
+                {
+                    <a class="btn top-icon-btn position-relative" asp-controller="Notification" asp-action="Index" aria-label="Notifications">
+                        <i class="bi bi-bell"></i>
+                        <span class="badge rounded-pill bg-danger js-bell-count d-none">0</span>
+                    </a>
+                }
+                <button class="btn top-icon-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#mainNav" aria-controls="mainNav" aria-label="Open menu">
+                    <i class="bi bi-list"></i>
+                </button>
+            </div>
+
+            @* Desktop: normal navbar. Mobile: slide-in drawer (Bootstrap offcanvas) *@
+            <div class="offcanvas offcanvas-end" tabindex="-1" id="mainNav" aria-labelledby="mainNavLabel">
+                <div class="offcanvas-header d-lg-none">
+                    @if (authed)
+                    {
+                        <div class="d-flex align-items-center gap-2" id="mainNavLabel">
+                            <img src="@User.GetPhoto()" class="avatar" width="44" height="44" alt="" />
+                            <div class="lh-sm"><b>@User.Identity!.Name</b><div class="small text-muted">@(User.IsInRole("Admin") ? "Admin" : User.IsInRole("Consultant") ? "Consultant" : "Client")</div></div>
+                        </div>
+                    }
+                    else
+                    {
+                        <h5 class="offcanvas-title brand mb-0" id="mainNavLabel"><img src="~/images/logo.svg" alt="" width="28" height="28" /> Expert<span>Link</span></h5>
+                    }
+                    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+                </div>
+                <div class="offcanvas-body flex-grow-1 align-items-lg-center">
                 <ul class="navbar-nav me-auto">
                     @if (User.IsInRole("Admin"))
                     {
                         <li class="nav-item"><a class="nav-link @Active("Admin", "Dashboard")" asp-controller="Admin" asp-action="Dashboard"><i class="bi bi-speedometer2"></i> Dashboard</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Admin", "Users") @Active("Admin", "UserDetail")" asp-controller="Admin" asp-action="Users"><i class="bi bi-people"></i> Users</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Category")" asp-controller="Category" asp-action="Index"><i class="bi bi-tags"></i> Categories</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Voucher")" asp-controller="Voucher" asp-action="Index"><i class="bi bi-ticket-perforated"></i> Vouchers</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Admin", "Appointments")" asp-controller="Admin" asp-action="Appointments"><i class="bi bi-calendar-week"></i> Appointments</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Admin", "Reviews")" asp-controller="Admin" asp-action="Reviews"><i class="bi bi-star"></i> Reviews</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Admin", "Report")" asp-controller="Admin" asp-action="Report"><i class="bi bi-file-earmark-bar-graph"></i> Reports</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Admin", "AuditLog")" asp-controller="Admin" asp-action="AuditLog"><i class="bi bi-journal-text"></i> Audit Log</a></li>
                     }
                     else if (User.IsInRole("Consultant"))
                     {
@@ -57,6 +96,7 @@
                         </li>
                         <li class="nav-item"><a class="nav-link @Active("Consultant", "Services")" asp-controller="Consultant" asp-action="Services"><i class="bi bi-briefcase"></i> Services</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Consultant", "Reviews")" asp-controller="Consultant" asp-action="Reviews"><i class="bi bi-star"></i> Reviews</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Consultant", "Report")" asp-controller="Consultant" asp-action="Report"><i class="bi bi-file-earmark-bar-graph"></i> Report</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Appointment", "Scanner")" asp-controller="Appointment" asp-action="Scanner"><i class="bi bi-qr-code-scan"></i> Check-In</a></li>
                     }
                     else
@@ -72,15 +112,15 @@
                 <ul class="navbar-nav align-items-lg-center gap-lg-1">
                     <li class="nav-item">
                         <button type="button" class="btn nav-link" id="themeToggle" title="Toggle dark mode (Shift+D)" aria-label="Toggle dark mode">
-                            <i class="bi @(theme == "dark" ? "bi-sun" : "bi-moon-stars")"></i>
+                            <i class="bi @(theme == "dark" ? "bi-sun" : "bi-moon-stars")"></i><span class="d-lg-none ms-2">Dark mode</span>
                         </button>
                     </li>
                     @if (authed)
                     {
-                        <li class="nav-item dropdown">
+                        <li class="nav-item dropdown d-none d-lg-block">
                             <a class="nav-link position-relative" href="#" data-bs-toggle="dropdown" id="bellToggle" aria-label="Notifications">
                                 <i class="bi bi-bell fs-5"></i>
-                                <span class="position-absolute translate-middle badge rounded-pill bg-danger d-none" id="bellCount" style="top:8px;left:28px">0</span>
+                                <span class="position-absolute translate-middle badge rounded-pill bg-danger d-none js-bell-count" id="bellCount" style="top:8px;left:28px">0</span>
                             </a>
                             <div class="dropdown-menu dropdown-menu-end notif-menu p-0 shadow">
                                 <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
@@ -91,7 +131,17 @@
                                 <a class="d-block text-center py-2 border-top small" asp-controller="Notification" asp-action="Index">View all</a>
                             </div>
                         </li>
-                        <li class="nav-item dropdown">
+                        @* Mobile drawer: account links shown as a plain list *@
+                        <li class="nav-item d-lg-none"><a class="nav-link @Active("Account", "Profile")" asp-controller="Account" asp-action="Profile"><i class="bi bi-person-circle"></i> My Profile</a></li>
+                        <li class="nav-item d-lg-none"><a class="nav-link @Active("Account", "ChangePassword")" asp-controller="Account" asp-action="ChangePassword"><i class="bi bi-key"></i> Change Password</a></li>
+                        <li class="nav-item d-lg-none"><a class="nav-link @Active("Notification")" asp-controller="Notification" asp-action="Index"><i class="bi bi-bell"></i> Notifications</a></li>
+                        <li class="nav-item d-lg-none">
+                            <form asp-controller="Account" asp-action="Logout" method="post">
+                                <button class="nav-link text-danger w-100 text-start"><i class="bi bi-box-arrow-right"></i> Logout</button>
+                            </form>
+                        </li>
+                        @* Desktop: avatar dropdown *@
+                        <li class="nav-item dropdown d-none d-lg-block">
                             <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
                                 <img src="@User.GetPhoto()" class="avatar avatar-sm" alt="" />
                                 <span class="d-lg-none d-xl-inline">@User.Identity!.Name</span>
@@ -117,6 +167,7 @@
                         <li class="nav-item"><a class="btn btn-primary btn-sm px-3 ms-lg-2" asp-controller="Account" asp-action="Register">Sign Up</a></li>
                     }
                 </ul>
+                </div>
             </div>
         </div>
     </nav>
@@ -154,6 +205,41 @@
         }
     </main>
 
+    @* ===== Mobile bottom tab bar (app-style navigation, hidden on desktop) ===== *@
+    <nav class="bottom-nav d-lg-none" aria-label="Main">
+        @if (User.IsInRole("Admin"))
+        {
+            <a class="@Active("Admin", "Dashboard")" asp-controller="Admin" asp-action="Dashboard"><i class="bi bi-speedometer2"></i><span>Dashboard</span></a>
+            <a class="@Active("Admin", "Users") @Active("Admin", "UserDetail")" asp-controller="Admin" asp-action="Users"><i class="bi bi-people"></i><span>Users</span></a>
+            <a class="@Active("Admin", "Appointments")" asp-controller="Admin" asp-action="Appointments"><i class="bi bi-calendar-week"></i><span>Bookings</span></a>
+            <a class="@Active("Admin", "Report")" asp-controller="Admin" asp-action="Report"><i class="bi bi-file-earmark-bar-graph"></i><span>Reports</span></a>
+            <button type="button" data-bs-toggle="offcanvas" data-bs-target="#mainNav"><i class="bi bi-grid"></i><span>More</span></button>
+        }
+        else if (User.IsInRole("Consultant"))
+        {
+            <a class="@Active("Consultant", "Dashboard")" asp-controller="Consultant" asp-action="Dashboard"><i class="bi bi-house"></i><span>Home</span></a>
+            <a class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Appointment" && ViewContext.RouteData.Values["action"]?.ToString() != "Scanner" ? "active" : "")" asp-controller="Appointment" asp-action="Index"><i class="bi bi-calendar-check"></i><span>Bookings</span></a>
+            <a class="tab-main @Active("Appointment", "Scanner")" asp-controller="Appointment" asp-action="Scanner" aria-label="Scan check-in QR"><i class="bi bi-qr-code-scan"></i><span>Check-In</span></a>
+            <a class="@Active("Consultant", "Availability") @Active("Consultant", "TimeOff")" asp-controller="Consultant" asp-action="Availability"><i class="bi bi-clock"></i><span>Schedule</span></a>
+            <button type="button" data-bs-toggle="offcanvas" data-bs-target="#mainNav"><i class="bi bi-grid"></i><span>More</span></button>
+        }
+        else if (User.IsInRole("Client"))
+        {
+            <a class="@Active("Home", "Index")" asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i><span>Home</span></a>
+            <a class="@Active("Consultants")" asp-controller="Consultants" asp-action="Index"><i class="bi bi-search"></i><span>Find</span></a>
+            <a class="tab-main @Active("Appointment") @Active("Booking")" asp-controller="Appointment" asp-action="Index" aria-label="My appointments"><i class="bi bi-calendar-check"></i><span>Bookings</span></a>
+            <a class="@Active("Notification")" asp-controller="Notification" asp-action="Index"><i class="bi bi-bell"></i><span>Alerts</span><span class="badge rounded-pill bg-danger tab-badge js-bell-count d-none">0</span></a>
+            <a class="@Active("Account", "Profile") @Active("Account", "ChangePassword")" asp-controller="Account" asp-action="Profile"><i class="bi bi-person-circle"></i><span>Me</span></a>
+        }
+        else
+        {
+            <a class="@Active("Home", "Index")" asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i><span>Home</span></a>
+            <a class="@Active("Consultants")" asp-controller="Consultants" asp-action="Index"><i class="bi bi-search"></i><span>Find</span></a>
+            <a class="@Active("Account", "Login")" asp-controller="Account" asp-action="Login"><i class="bi bi-box-arrow-in-right"></i><span>Login</span></a>
+            <a class="@Active("Account", "Register") @Active("Account", "RegisterConsultant")" asp-controller="Account" asp-action="Register"><i class="bi bi-person-plus"></i><span>Sign Up</span></a>
+        }
+    </nav>
+
     <footer class="app-footer mt-auto">
         <div class="container d-flex flex-column flex-md-row justify-content-between gap-2 py-4 small">
             <div><img src="~/images/logo.svg" alt="" width="20" /> &copy; @DateTime.Now.Year ExpertLink Consultation Appointment System</div>
@@ -161,9 +247,18 @@
                 <a asp-controller="Consultants" asp-action="Index">Find a Consultant</a>
                 <a asp-controller="Account" asp-action="RegisterConsultant">Become a Consultant</a>
                 <a asp-controller="Home" asp-action="Privacy">Privacy</a>
+                <button type="button" class="btn btn-link btn-sm p-0 align-baseline d-none" id="installFooter"><i class="bi bi-phone"></i> Install App</button>
             </div>
         </div>
     </footer>
+
+    <!-- "Install app" banner (shown by pwa.js when the browser allows installing) -->
+    <div class="install-banner card-soft d-none" id="installBanner" role="dialog" aria-label="Install ExpertLink">
+        <img src="~/icons/icon-192.png" alt="" width="44" height="44" class="rounded-3" />
+        <div class="flex-grow-1 small" id="installText"><b>Install the ExpertLink app</b><div class="text-muted">Book and chat faster from your home screen.</div></div>
+        <button type="button" class="btn btn-primary btn-sm" id="installBtn">Install</button>
+        <button type="button" class="btn-close" id="installClose" aria-label="Not now"></button>
+    </div>
 
     <!-- Toasts (real-time notifications) -->
     <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
@@ -187,6 +282,7 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/pwa.js" asp-append-version="true"></script>
     @if (authed)
     {
         <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
