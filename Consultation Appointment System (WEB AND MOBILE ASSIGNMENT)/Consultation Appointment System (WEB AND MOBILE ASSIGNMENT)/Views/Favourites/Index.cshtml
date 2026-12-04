@@ -1,0 +1,45 @@
+@model List<FavouritesController.FavouriteRowVM>
+@{
+    ViewData["Title"] = "My Favourites";
+    string sort = ViewBag.Sort;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="page-title mb-0"><i class="bi bi-heart-fill text-danger"></i> My Favourites</h2>
+        <p class="text-muted mb-0"><span id="favCount">@Model.Count</span> saved consultant(s). Tap the heart to remove one.</p>
+    </div>
+    @if (Model.Count > 1)
+    {
+        <form method="get" class="d-flex align-items-center gap-2">
+            <label for="sort" class="small text-muted text-nowrap">Sort by</label>
+            <select name="sort" id="sort" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="recent" selected="@(sort == "recent")">Recently saved</option>
+                <option value="rating" selected="@(sort == "rating")">Top rated</option>
+                <option value="name" selected="@(sort == "name")">Name A-Z</option>
+            </select>
+        </form>
+    }
+</div>
+
+<div class="card-soft empty-state @(Model.Count == 0 ? "" : "d-none")" id="favEmpty">
+    <i class="bi bi-heart"></i>
+    <div class="fw-semibold mb-1">No favourites yet</div>
+    <div class="mb-3">Tap the <i class="bi bi-heart d-inline fs-6"></i> on any consultant to save them here for later.</div>
+    <a asp-controller="Consultants" asp-action="Index" class="btn btn-primary"><i class="bi bi-search"></i> Find a Consultant</a>
+</div>
+
+<div class="row g-3">
+    @foreach (var f in Model)
+    {
+        <div class="col-md-6 col-xl-4 fav-col" data-fav-col="@f.Card.Id">
+            <partial name="_ConsultantCard" model="f.Card" />
+            <div class="small text-muted mt-1 ps-1">
+                <i class="bi bi-clock-history"></i> Saved @NotificationController.Ago(f.SavedAt)
+                @if (f.BookedBefore)
+                {
+                    <span class="ms-2 text-success"><i class="bi bi-check2-circle"></i> You've had a session before</span>
+                }
+            </div>
+        </div>
+    }
+</div>

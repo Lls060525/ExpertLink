@@ -161,7 +161,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
         a.MeetingLink = string.IsNullOrWhiteSpace(vm.MeetingLink) ? null : vm.MeetingLink.Trim();
         await db.SaveChangesAsync();
 
-        await ns.NotifyAsync(a.ClientId, $"{a.Consultant.Name} confirmed your appointment {a.Reference} on {a.Date:d MMM} at {a.StartTime.Time12()}.", $"/Appointment/Details/{a.Id}");
+        await ns.NotifyAsync(a.ClientId, $"**{a.Consultant.Name}** confirmed {a.Reference} · {a.Date:d MMM}, {a.StartTime.Time12()}", $"/Appointment/Details/{a.Id}");
         var link = Url.Action("Details", "Appointment", new { id = a.Id }, Request.Scheme)!;
         email.Send(a.Client.Email, $"Appointment confirmed - {a.Reference}", EmailService.Template("Your appointment is confirmed",
             $"<p>Hi {WebUtility.HtmlEncode(a.Client.Name)},</p><p><b>{WebUtility.HtmlEncode(a.Consultant.Name)}</b> has confirmed your <b>{WebUtility.HtmlEncode(a.Service.Name)}</b> session on <b>{a.Date:dddd, d MMM yyyy}</b> at <b>{a.StartTime.Time12()}</b> ({a.Mode.Text()}).</p>" +
@@ -195,7 +195,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
         bool stripeFailed = a.Payment?.StripePaymentIntentId != null && !await stripe.RefundAsync(a.Payment.StripePaymentIntentId);
         await db.SaveChangesAsync();
 
-        await ns.NotifyAsync(a.ClientId, $"Sorry, {a.Consultant.Name} is unable to take {a.Reference}. A full refund has been issued.", $"/Appointment/Details/{a.Id}");
+        await ns.NotifyAsync(a.ClientId, $"**{a.Consultant.Name}** declined {a.Reference} · full refund issued", $"/Appointment/Details/{a.Id}");
         email.Send(a.Client.Email, $"Appointment not accepted - {a.Reference}", EmailService.Template("Appointment not accepted",
             $"<p>Hi {WebUtility.HtmlEncode(a.Client.Name)},</p><p>Unfortunately {WebUtility.HtmlEncode(a.Consultant.Name)} is unable to take your session on {a.Date:d MMM yyyy} at {a.StartTime.Time12()}.</p><p>Reason: <i>{WebUtility.HtmlEncode(a.CancelReason)}</i></p><p>A full refund of <b>{Helper.Money(a.Payment?.Amount ?? a.Fee)}</b> has been issued.</p>"));
 
@@ -226,7 +226,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
         a.CheckedInAt ??= DateTime.Now;
         await db.SaveChangesAsync();
 
-        await ns.NotifyAsync(a.ClientId, $"Your session {a.Reference} is completed. How was it? Leave a review for {a.Consultant.Name}!", $"/Appointment/Details/{a.Id}#review");
+        await ns.NotifyAsync(a.ClientId, $"**{a.Consultant.Name}** completed {a.Reference} · leave a review", $"/Appointment/Details/{a.Id}#review");
         await audit.LogAsync(AuditActions.AppointmentCompleted, "Appointment", a.Id, a.Reference);
         TempData["Info"] = $"{a.Reference} marked as completed.";
         return RedirectToAction("Details", new { id = a.Id });
@@ -244,7 +244,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
         }
         a.Status = AppointmentStatus.NoShow;
         await db.SaveChangesAsync();
-        await ns.NotifyAsync(a.ClientId, $"You were marked as a no-show for {a.Reference}.", $"/Appointment/Details/{a.Id}");
+        await ns.NotifyAsync(a.ClientId, $"**{a.Consultant.Name}** marked you as no-show · {a.Reference}", $"/Appointment/Details/{a.Id}");
         await audit.LogAsync(AuditActions.AppointmentNoShow, "Appointment", a.Id, a.Reference);
         TempData["Info"] = $"{a.Reference} marked as no-show.";
         return RedirectToAction("Details", new { id = a.Id });
@@ -281,7 +281,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
         a.CheckedInAt = DateTime.Now;
         await db.SaveChangesAsync();
         await audit.LogAsync(AuditActions.CheckedIn, "Appointment", a.Id, $"{a.Reference} - {a.Client.Name} (QR scan)");
-        await ns.NotifyAsync(a.ClientId, $"You have checked in for {a.Reference}. Enjoy your session!", $"/Appointment/Details/{a.Id}");
+        await ns.NotifyAsync(a.ClientId, $"**{a.Consultant.Name}** checked you in · {a.Reference}", $"/Appointment/Details/{a.Id}");
 
         return Json(new
         {
@@ -314,7 +314,7 @@ public class AppointmentController(AppDbContext db, SlotService slots, Notificat
 
         a.Review = new Review { Rating = vm.Rating!.Value, Comment = vm.Comment?.Trim(), CreatedAt = DateTime.Now };
         await db.SaveChangesAsync();
-        await ns.NotifyAsync(a.ConsultantId, $"{a.Client.Name} left a {vm.Rating}-star review.", "/Consultant/Reviews");
+        await ns.NotifyAsync(a.ConsultantId, $"**{a.Client.Name}** rated you {vm.Rating}/5 · {a.Reference}", "/Consultant/Reviews");
 
         await audit.LogAsync(AuditActions.ReviewPosted, "Appointment", a.Id, $"{vm.Rating}-star review for {a.Reference}");
         TempData["Info"] = "Thank you for your review!";

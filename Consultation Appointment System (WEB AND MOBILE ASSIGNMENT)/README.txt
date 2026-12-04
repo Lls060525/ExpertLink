@@ -126,6 +126,13 @@ Roles      : Admin, Consultant, Client
    Consultant Directory (Public / Client)
      - Browse and view consultant profile, services, reviews, weekly hours
      - [*] AJAX search, filter (specialty, mode, max fee), sort and paging
+     - [*] Map view: toggle List / Map; Leaflet + OpenStreetMap pins (consultant
+           photo) for in-person consultants matching the same filters, popup card
+           with rating, fee, address and "View & Book", "Near me" (geolocation)
+   Favourite Consultants (Client)
+     - Save / unsave consultants with a heart button (AJAX) on every consultant
+       card and profile; "My Favourites" page with sort, saved time,
+       "had a session before" badge; saved count shown on the profile
    Mobile App (PWA)
      - [*] Installable Progressive Web App: web app manifest, app icons
            (incl. maskable), standalone full-screen mode, home-screen shortcuts
@@ -168,19 +175,18 @@ Roles      : Admin, Consultant, Client
        mark completed with session notes, mark no-show
      - [*] QR code check-in by scanning the client's e-ticket with the webcam
    Payment (Client)
-     - Checkout with Card / FPX / E-Wallet (simulated gateway), refunds
-     - [*] 3rd-party payment API: Stripe Checkout (test mode), payment verified
-           with the Stripe API, automatic Stripe refunds
-     - [*] Card validation: Luhn checksum + expiry (custom attribute, client + server),
-           live card preview and formatting
+     - Checkout and refunds through Stripe (the only payment method)
+     - [*] 3rd-party payment API: Stripe Checkout (test mode, card 4242 4242 4242 4242),
+           payment verified with the Stripe API, automatic Stripe refunds
      - [*] E-receipt (printable / save as PDF + e-mailed HTML receipt)
    Voucher Maintenance (Admin) + Redemption (Client)
      - Create / edit / activate / delete promo codes: % or fixed RM discount,
        max discount cap, minimum spend, start / end date, total usage limit,
        uses per client; status (active / scheduled / expired / fully redeemed)
-     - [*] Apply voucher on the payment page (AJAX, re-checked on the server),
-           works with simulated gateway and Stripe; discount shown on receipt;
-           refund returns the voucher use; redemption statistics
+     - [*] "Available vouchers" list on the payment page: ticket cards showing
+           saving, minimum spend, expiry and remaining uses; one-tap Apply
+           (AJAX, re-checked on the server), manual code entry, discount
+           charged through Stripe and shown on the receipt; refund returns the use
      - Demo codes: WELCOME10, SAVE20, MERDEKA25 (NEWYEAR15 = scheduled, OLDPROMO = expired)
    Reviews
      - Client rates completed sessions (1-5 stars), consultant replies,

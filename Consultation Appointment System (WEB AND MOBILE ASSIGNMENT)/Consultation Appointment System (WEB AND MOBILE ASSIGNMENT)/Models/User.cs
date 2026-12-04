@@ -57,6 +57,9 @@ public class Client : User
 {
     [InverseProperty("Client")]
     public List<Appointment> Appointments { get; set; } = [];
+
+    [InverseProperty("Client")]
+    public List<Favourite> Favourites { get; set; } = [];
 }
 
 public class Consultant : User
@@ -94,4 +97,8 @@ public class Consultant : User
 
     [InverseProperty("Consultant")]
     public List<Appointment> Appointments { get; set; } = [];
+
+    // Clients who saved this consultant as a favourite
+    [InverseProperty("Consultant")]
+    public List<Favourite> FavouritedBy { get; set; } = [];
 }

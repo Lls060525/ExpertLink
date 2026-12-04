@@ -84,6 +84,7 @@ builder.Services.AddScoped<SlotService>();
 builder.Services.AddScoped<StripeService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<AuditService>();
+builder.Services.AddScoped<FavouriteService>();
 builder.Services.AddScoped<VoucherService>();
 builder.Services.AddHostedService<ReminderService>();   // e-mail reminders (runs every minute)
 builder.Services.AddScoped<NotificationService>();

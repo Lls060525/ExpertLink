@@ -222,7 +222,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         await db.SaveChangesAsync();
         await audit.LogAsync(AuditActions.Registered, "User", c.Id, "New consultant application (pending approval)", c);
 
-        await ns.NotifyAdminsAsync($"New consultant application from {c.Name}.", $"/Admin/UserDetail/{c.Id}");
+        await ns.NotifyAdminsAsync($"**{c.Name}** applied as a consultant · review needed", $"/Admin/UserDetail/{c.Id}");
         await SendVerificationEmail(c);
         return RedirectToAction("Login");
     }

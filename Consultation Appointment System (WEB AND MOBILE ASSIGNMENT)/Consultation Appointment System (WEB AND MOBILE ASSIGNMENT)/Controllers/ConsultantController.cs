@@ -361,7 +361,7 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
         }
         r.Reply = vm.Reply.Trim();
         await db.SaveChangesAsync();
-        await ns.NotifyAsync(r.Appointment.ClientId, $"{User.Identity!.Name} replied to your review.", $"/Consultants/Details/{Me}#reviews");
+        await ns.NotifyAsync(r.Appointment.ClientId, $"**{User.Identity!.Name}** replied to your review", $"/Consultants/Details/{Me}#reviews");
         TempData["Info"] = "Reply posted.";
         return RedirectToAction("Reviews");
     }

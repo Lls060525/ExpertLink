@@ -84,7 +84,7 @@ public class ReminderService(IServiceScopeFactory scopes, IConfiguration cf, ILo
                 : (a.Date == today ? "today" : "tomorrow") + $" at {a.StartTime.Time12()}";
 
             var sent = email.Send(a.Client.Email, $"Reminder: your session {when} - {a.Reference}", BuildEmail(a, when));
-            await ns.NotifyAsync(a.ClientId, $"Reminder: your session with {a.Consultant.Name} starts {when}.", $"/Appointment/Details/{a.Id}");
+            await ns.NotifyAsync(a.ClientId, $"**{a.Consultant.Name}** · your session starts {when}", $"/Appointment/Details/{a.Id}");
 
             db.AuditLogs.Add(new AuditLog
             {

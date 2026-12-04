@@ -89,8 +89,19 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
     }
 
     // Export appointments report as CSV (opens in Excel)
+    // Server-side check of a From / To filter (the page also checks it in the browser)
+    private static string? DateRangeError(DateOnly? from, DateOnly? to) =>
+        from != null && to != null && from > to
+            ? $"The From date ({from:d MMM yyyy}) cannot be after the To date ({to:d MMM yyyy})."
+            : null;
+
     public async Task<IActionResult> ExportAppointments(DateOnly? from, DateOnly? to)
     {
+        if (DateRangeError(from, to) is string rangeError)
+        {
+            TempData["Error"] = rangeError + " Nothing was exported.";
+            return RedirectToAction("Appointments", new { from = from?.ToString("yyyy-MM-dd"), to = to?.ToString("yyyy-MM-dd") });
+        }
         var q = db.Appointments.Include(a => a.Client).Include(a => a.Consultant).Include(a => a.Service).Include(a => a.Payment).AsQueryable();
         if (from != null) q = q.Where(a => a.Date >= from);
         if (to != null) q = q.Where(a => a.Date <= to);
@@ -221,7 +232,7 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
         {
             c.IsApproved = true;
             await db.SaveChangesAsync();
-            await ns.NotifyAsync(c.Id, "Congratulations! Your consultant profile has been approved and is now listed.", "/Consultant/Dashboard");
+            await ns.NotifyAsync(c.Id, "**ExpertLink Admin** approved your consultant profile · you are now listed", "/Consultant/Dashboard");
             email.Send(c.Email, "Your ExpertLink consultant application is approved",
                 EmailService.Template("Application approved", $"<p>Hi {WebUtility.HtmlEncode(c.Name)},</p><p>Your consultant profile is now visible to clients. Remember to set up your services and weekly availability so clients can book you.</p>"));
             await audit.LogAsync(AuditActions.ConsultantApproved, "User", c.Id, $"{c.Name} ({c.Email})");
@@ -280,8 +291,16 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
             q = q.Where(a => a.Client.Name.Contains(s) || a.Consultant.Name.Contains(s) || a.Service.Name.Contains(s));
         }
         if (status != null) q = q.Where(a => a.Status == status);
-        if (from != null) q = q.Where(a => a.Date >= from);
-        if (to != null) q = q.Where(a => a.Date <= to);
+
+        // Invalid range -> show the error and list nothing, instead of silently ignoring the dates
+        var dateError = DateRangeError(from, to);
+        ViewBag.DateError = dateError;
+        if (dateError != null) q = q.Where(a => false);
+        else
+        {
+            if (from != null) q = q.Where(a => a.Date >= from);
+            if (to != null) q = q.Where(a => a.Date <= to);
+        }
 
         ViewBag.Search = search;
         ViewBag.StatusFilter = status;
@@ -381,12 +400,20 @@ public class AdminController(AppDbContext db, Helper hp, EmailService email, Not
             (l.Action == AuditActions.LoginFailed || l.Action == AuditActions.LoginBlocked || l.Action == AuditActions.AccountLocked));
         ViewBag.Total = await db.AuditLogs.CountAsync();
 
-        var result = await PagedList<AuditLog>.CreateAsync(AuditQuery(search, type, role, from, to), page, 20);
+        var dateError = DateRangeError(from, to);
+        ViewBag.DateError = dateError;
+        var q = dateError == null ? AuditQuery(search, type, role, from, to) : db.AuditLogs.Where(l => false);
+        var result = await PagedList<AuditLog>.CreateAsync(q, page, 20);
         return View(result);
     }
 
     public async Task<IActionResult> AuditLogCsv(string? search, string? type, string? role, DateOnly? from, DateOnly? to)
     {
+        if (DateRangeError(from, to) is string rangeError)
+        {
+            TempData["Error"] = rangeError + " Nothing was exported.";
+            return RedirectToAction("AuditLog", new { search, type, role, from = from?.ToString("yyyy-MM-dd"), to = to?.ToString("yyyy-MM-dd") });
+        }
         var list = await AuditQuery(search, type, role, from, to).Take(10000).ToListAsync();
 
         static string Csv(string? s) => "\"" + (s ?? "").Replace("\"", "\"\"") + "\"";

@@ -23,7 +23,11 @@
     <div class="col-md-4"><div class="card-soft stat-card"><div class="label">Failed / blocked logins (24 h)</div><div class="value @(ViewBag.Failed24h > 0 ? "text-danger" : "")">@ViewBag.Failed24h</div></div></div>
 </div>
 
-<form method="get" asp-action="AuditLog" class="card-soft p-3 mb-3 row g-2 align-items-end">
+@if (ViewBag.DateError is string dateError)
+{
+    <div class="alert alert-danger py-2 small"><i class="bi bi-calendar-x"></i> @dateError Please correct the dates and filter again.</div>
+}
+<form method="get" asp-action="AuditLog" class="card-soft p-3 mb-3 row g-2 align-items-end" novalidate>
     <div class="col-md-3">
         <label class="form-label small mb-1" for="search">Search</label>
         <input name="search" id="search" value="@ViewBag.Search" class="form-control" placeholder="User, details, IP or record id" data-search />
@@ -50,11 +54,11 @@
     </div>
     <div class="col-6 col-md-2">
         <label class="form-label small mb-1" for="from">From</label>
-        <input type="date" name="from" id="from" value="@(fromDate?.ToString("yyyy-MM-dd"))" class="form-control" />
+        <input type="date" name="from" id="from" value="@(fromDate?.ToString("yyyy-MM-dd"))" class="form-control @(ViewBag.DateError != null ? "is-invalid" : "")" data-range="from" />
     </div>
     <div class="col-6 col-md-2">
         <label class="form-label small mb-1" for="to">To</label>
-        <input type="date" name="to" id="to" value="@(toDate?.ToString("yyyy-MM-dd"))" class="form-control" />
+        <input type="date" name="to" id="to" value="@(toDate?.ToString("yyyy-MM-dd"))" class="form-control @(ViewBag.DateError != null ? "is-invalid" : "")" data-range="to" />
     </div>
     <div class="col-12 d-flex gap-2 justify-content-end">
         <a asp-action="AuditLog" class="btn btn-light">Clear</a>

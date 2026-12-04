@@ -81,6 +81,8 @@ public class ServiceVM : IValidatableObject
 
 public class AvailabilityRowVM : IValidatableObject
 {
+    public const int MinHours = 3;   // each available time range must be at least 3 hours long
+
     public DayOfWeek Day { get; set; }
 
     [Required, Display(Name = "Start")]
@@ -91,8 +93,13 @@ public class AvailabilityRowVM : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (StartTime != null && EndTime != null && EndTime <= StartTime)
-            yield return new ValidationResult("End time must be later than start time.", [nameof(EndTime)]);
+        if (StartTime != null && EndTime != null)
+        {
+            if (EndTime <= StartTime)
+                yield return new ValidationResult($"{Day} {StartTime:h:mm tt} - {EndTime:h:mm tt}: end time must be later than start time.", [nameof(EndTime)]);
+            else if (EndTime.Value - StartTime.Value < TimeSpan.FromHours(MinHours))
+                yield return new ValidationResult($"{Day} {StartTime:h:mm tt} - {EndTime:h:mm tt}: each time range must be at least {MinHours} hours long.", [nameof(EndTime)]);
+        }
     }
 }
 

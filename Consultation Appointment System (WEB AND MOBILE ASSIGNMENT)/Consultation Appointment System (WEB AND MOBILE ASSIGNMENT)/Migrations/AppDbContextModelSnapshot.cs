@@ -279,6 +279,24 @@ namespace ExpertLink.Migrations
                     b.ToTable("ChatMessages");
                 });
 
+            modelBuilder.Entity("ExpertLink.Models.Favourite", b =>
+                {
+                    b.Property<int>("ClientId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ConsultantId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("ClientId", "ConsultantId");
+
+                    b.HasIndex("ConsultantId");
+
+                    b.ToTable("Favourites");
+                });
+
             modelBuilder.Entity("ExpertLink.Models.Notification", b =>
                 {
                     b.Property<int>("Id")
@@ -720,6 +738,25 @@ namespace ExpertLink.Migrations
                     b.Navigation("Sender");
                 });
 
+            modelBuilder.Entity("ExpertLink.Models.Favourite", b =>
+                {
+                    b.HasOne("ExpertLink.Models.Client", "Client")
+                        .WithMany("Favourites")
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ExpertLink.Models.Consultant", "Consultant")
+                        .WithMany("FavouritedBy")
+                        .HasForeignKey("ConsultantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Client");
+
+                    b.Navigation("Consultant");
+                });
+
             modelBuilder.Entity("ExpertLink.Models.Notification", b =>
                 {
                     b.HasOne("ExpertLink.Models.User", "User")
@@ -836,6 +873,8 @@ namespace ExpertLink.Migrations
             modelBuilder.Entity("ExpertLink.Models.Client", b =>
                 {
                     b.Navigation("Appointments");
+
+                    b.Navigation("Favourites");
                 });
 
             modelBuilder.Entity("ExpertLink.Models.Consultant", b =>
@@ -845,6 +884,8 @@ namespace ExpertLink.Migrations
                     b.Navigation("Availabilities");
 
                     b.Navigation("Certificates");
+
+                    b.Navigation("FavouritedBy");
 
                     b.Navigation("Services");
 

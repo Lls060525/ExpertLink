@@ -2,6 +2,9 @@
 @{
     ViewData["Title"] = "Find a Consultant";
 }
+@section Styles {
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+}
 <div class="mb-3">
     <h2 class="page-title mb-0">Find a Consultant</h2>
     <p class="text-muted mb-0">Search verified professionals and book a session.</p>
@@ -50,12 +53,28 @@
         </form>
     </div>
     <div class="col-lg-9">
+        @* List / Map switch *@
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div class="btn-group view-switch" role="group" aria-label="View">
+                <button type="button" class="btn btn-outline-primary active" data-view="list" aria-pressed="true"><i class="bi bi-grid-3x2-gap"></i> List</button>
+                <button type="button" class="btn btn-outline-primary" data-view="map" aria-pressed="false"><i class="bi bi-map"></i> Map</button>
+            </div>
+            <button type="button" class="btn btn-sm btn-light border d-none" id="nearMe"><i class="bi bi-crosshair"></i> Near me</button>
+        </div>
+
         <div id="results" class="loading-overlay">
             <partial name="_ConsultantCards" model="Model.Result" />
+        </div>
+
+        <div id="mapView" class="d-none">
+            <div class="small text-muted mb-2" id="mapInfo">Loading map...</div>
+            <div id="consultantMap" class="map-big"></div>
+            <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> The map shows consultants who offer in-person sessions and have set their office location. Online-only consultants appear in the list view.</div>
         </div>
     </div>
 </div>
 @section Scripts {
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
         // AJAX search, filter, sort and paging
         (function () {
@@ -78,7 +97,73 @@
                     history.replaceState(null, '', url);
                 } catch (e) { if (e.name !== 'AbortError') app.toast('Search failed.', { type: 'danger' }); }
                 results.classList.remove('loading');
+                if (view === 'map') loadMap();
             }
+
+            // ---------------- Map view (Leaflet + OpenStreetMap through our /map/tile proxy)
+            let view = 'list', map = null, layer = null, meMarker = null;
+            const mapView = document.getElementById('mapView'), mapInfo = document.getElementById('mapInfo'), nearMe = document.getElementById('nearMe');
+            const esc = app.esc;
+
+            function initMap() {
+                if (map) return;
+                map = L.map('consultantMap', { scrollWheelZoom: true }).setView([3.139, 101.6869], 11);   // Kuala Lumpur
+                L.tileLayer('/map/tile/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors' }).addTo(map);
+                layer = L.featureGroup().addTo(map);
+            }
+
+            async function loadMap() {
+                initMap();
+                const params = new URLSearchParams(new FormData(form));
+                [...params.keys()].forEach(k => { if (!params.get(k)) params.delete(k); });
+                mapInfo.textContent = 'Loading map...';
+                try {
+                    const r = await fetch('@Url.Action("MapData")?' + params, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                    const d = await r.json();
+                    layer.clearLayers();
+                    d.items.forEach(c => {
+                        const icon = L.divIcon({ className: 'map-pin', html: `<img src="${esc(c.photo)}" alt="">`, iconSize: [44, 52], iconAnchor: [22, 52], popupAnchor: [0, -46] });
+                        L.marker([c.lat, c.lng], { icon, title: c.name }).addTo(layer).bindPopup(`
+                            <div class="map-pop">
+                                <div class="d-flex gap-2 align-items-center mb-1">
+                                    <img src="${esc(c.photo)}" class="avatar" width="40" height="40" alt="">
+                                    <div><b>${esc(c.name)}</b><div class="small text-muted">${esc(c.title || c.category || '')}</div></div>
+                                </div>
+                                <div class="small">${c.reviews ? `<i class="bi bi-star-fill text-warning"></i> <b>${c.rating}</b> (${c.reviews})` : 'New consultant'}${c.fee ? ` · from <b>${esc(c.fee)}</b>` : ''}</div>
+                                ${c.address ? `<div class="small text-muted mt-1"><i class="bi bi-geo-alt"></i> ${esc(c.address)}</div>` : ''}
+                                <a href="${c.url}" class="btn btn-sm btn-primary w-100 mt-2">View &amp; Book</a>
+                            </div>`);
+                    });
+                    const hidden = d.total - d.items.length;
+                    mapInfo.innerHTML = `<b>${d.items.length}</b> consultant(s) on the map` + (hidden > 0 ? ` · ${hidden} online-only or without an office location (see List)` : '');
+                    if (d.items.length) map.fitBounds(layer.getBounds().pad(0.2), { maxZoom: 14 });
+                } catch { mapInfo.textContent = 'Could not load the map. Please try again.'; }
+                setTimeout(() => map.invalidateSize(), 50);
+            }
+
+            function setView(v) {
+                view = v;
+                document.querySelectorAll('[data-view]').forEach(b => { const on = b.dataset.view === v; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+                results.classList.toggle('d-none', v === 'map');
+                mapView.classList.toggle('d-none', v !== 'map');
+                nearMe.classList.toggle('d-none', v !== 'map');
+                try { localStorage.setItem('directory-view', v); } catch { }
+                if (v === 'map') loadMap();
+            }
+            document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+
+            // "Near me": show the client's location and zoom to it (browser asks for permission)
+            nearMe.addEventListener('click', () => {
+                if (!navigator.geolocation) return app.toast('Location is not supported by this browser.', { type: 'danger' });
+                navigator.geolocation.getCurrentPosition(p => {
+                    const pos = [p.coords.latitude, p.coords.longitude];
+                    meMarker?.remove();
+                    meMarker = L.circleMarker(pos, { radius: 9, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(map).bindTooltip('You are here');
+                    map.setView(pos, 13);
+                }, () => app.toast('Could not get your location. Please allow location access.', { type: 'warning', icon: 'bi-geo-alt' }));
+            });
+
+            try { if (localStorage.getItem('directory-view') === 'map') setView('map'); } catch { }
 
             const debounced = app.debounce(() => load(1));
             form.addEventListener('input', e => { if (e.target.id === 'Search') debounced(); });

@@ -12,7 +12,11 @@
     </div>
     <a asp-action="ExportAppointments" asp-route-from="@(fromDate?.ToString("yyyy-MM-dd"))" asp-route-to="@(toDate?.ToString("yyyy-MM-dd"))" class="btn btn-outline-primary"><i class="bi bi-filetype-csv"></i> Export CSV</a>
 </div>
-<form method="get" class="card-soft p-3 mb-3 row g-2 align-items-end">
+@if (ViewBag.DateError is string dateError)
+{
+    <div class="alert alert-danger py-2 small"><i class="bi bi-calendar-x"></i> @dateError Please correct the dates and filter again.</div>
+}
+<form method="get" class="card-soft p-3 mb-3 row g-2 align-items-end" novalidate>
     <div class="col-md-4">
         <label class="form-label small mb-1">Search</label>
         <input name="search" value="@ViewBag.Search" class="form-control" placeholder="Client, consultant or service" data-search />
@@ -29,11 +33,11 @@
     </div>
     <div class="col-6 col-md-2">
         <label class="form-label small mb-1">From</label>
-        <input type="date" name="from" value="@(fromDate?.ToString("yyyy-MM-dd"))" class="form-control" />
+        <input type="date" name="from" value="@(fromDate?.ToString("yyyy-MM-dd"))" class="form-control @(ViewBag.DateError != null ? "is-invalid" : "")" data-range="from" />
     </div>
     <div class="col-6 col-md-2">
         <label class="form-label small mb-1">To</label>
-        <input type="date" name="to" value="@(toDate?.ToString("yyyy-MM-dd"))" class="form-control" />
+        <input type="date" name="to" value="@(toDate?.ToString("yyyy-MM-dd"))" class="form-control @(ViewBag.DateError != null ? "is-invalid" : "")" data-range="to" />
     </div>
     <div class="col-6 col-md-2 d-flex gap-1">
         <button class="btn btn-primary flex-grow-1"><i class="bi bi-funnel"></i> Filter</button>

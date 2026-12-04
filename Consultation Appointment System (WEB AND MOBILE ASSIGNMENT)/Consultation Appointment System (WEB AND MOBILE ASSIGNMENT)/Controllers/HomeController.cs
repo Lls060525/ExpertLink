@@ -36,6 +36,18 @@ public class HomeController(AppDbContext db, Helper hp) : Controller
             .Take(4)
             .ToListAsync();
 
+        // Real client reviews for the "What clients say" section
+        ViewBag.Reviews = await db.Reviews
+            .Where(r => r.Rating >= 4 && r.Comment != null && r.Comment != "")
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => new HomeReviewVM
+            {
+                Rating = r.Rating, Comment = r.Comment!, ClientName = r.Appointment.Client.Name, ClientPhoto = r.Appointment.Client.PhotoURL,
+                ConsultantName = r.Appointment.Consultant.Name, ServiceName = r.Appointment.Service.Name
+            })
+            .Take(3)
+            .ToListAsync();
+
         ViewBag.Stats = new
         {
             Consultants = await db.Consultants.CountAsync(c => c.IsApproved && c.IsActive),
@@ -46,6 +58,16 @@ public class HomeController(AppDbContext db, Helper hp) : Controller
     }
 
     public IActionResult Privacy() => View();
+
+    public class HomeReviewVM
+    {
+        public int Rating { get; set; }
+        public string Comment { get; set; } = "";
+        public string ClientName { get; set; } = "";
+        public string? ClientPhoto { get; set; }
+        public string ConsultantName { get; set; } = "";
+        public string ServiceName { get; set; } = "";
+    }
 
     // AJAX: save theme preference (cookie for everyone, DB for signed-in users)
     [HttpPost, ValidateAntiForgeryToken]

@@ -2,6 +2,9 @@
     var theme = Context.Request.Cookies["theme"] == "dark" ? "dark" : "light";
     var authed = User.Identity?.IsAuthenticated == true;
     var fullWidth = ViewData["FullWidth"] as bool? == true;
+    // Admin and consultant get a dashboard-style left sidebar; clients and guests keep the website top bar
+    var sidebarLayout = authed && (User.IsInRole("Admin") || User.IsInRole("Consultant"));
+    var roleName = User.IsInRole("Admin") ? "Admin" : User.IsInRole("Consultant") ? "Consultant" : "Client";
 }
 @functions {
     string Active(string controller, string? action = null)
@@ -34,11 +37,130 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
-<body class="d-flex flex-column min-vh-100 has-bottom-nav" data-user-id="@(authed ? User.GetUserId() : 0)">
+<body class="d-flex flex-column min-vh-100 has-bottom-nav @(sidebarLayout ? "sidebar-layout" : "")" data-user-id="@(authed ? User.GetUserId() : 0)">
+    @if (sidebarLayout)
+    {
+        @* ===== Side panel (desktop: fixed on the left; phone: slide-in drawer) ===== *@
+        <aside class="app-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="mainNav" aria-label="Main menu">
+            <div class="sidebar-head">
+                <a class="brand brand-lg" asp-controller="@(User.IsInRole("Admin") ? "Admin" : "Consultant")" asp-action="Dashboard" aria-label="ExpertLink dashboard">
+                    <img src="~/images/logo.svg" alt="" width="38" height="38" />
+                    <div class="brand-text">
+                        <div class="brand-name">Expert<span>Link</span></div>
+                        <small class="brand-tag">Consultant Service System</small>
+                    </div>
+                </a>
+                <button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#mainNav" aria-label="Close menu"></button>
+            </div>
+
+            <nav class="sidebar-nav">
+                @if (User.IsInRole("Admin"))
+                {
+                    <div class="sidebar-label">Overview</div>
+                    <a class="sidebar-link @Active("Admin", "Dashboard")" asp-controller="Admin" asp-action="Dashboard"><i class="bi bi-speedometer2"></i> Dashboard</a>
+                    <div class="sidebar-label">Manage</div>
+                    <a class="sidebar-link @Active("Admin", "Users") @Active("Admin", "UserDetail") @Active("Admin", "CreateUser")" asp-controller="Admin" asp-action="Users"><i class="bi bi-people"></i> Users</a>
+                    <a class="sidebar-link @Active("Category")" asp-controller="Category" asp-action="Index"><i class="bi bi-tags"></i> Categories</a>
+                    <a class="sidebar-link @Active("Admin", "Appointments")" asp-controller="Admin" asp-action="Appointments"><i class="bi bi-calendar-week"></i> Appointments</a>
+                    <a class="sidebar-link @Active("Admin", "Reviews")" asp-controller="Admin" asp-action="Reviews"><i class="bi bi-star"></i> Reviews</a>
+                    <a class="sidebar-link @Active("Voucher")" asp-controller="Voucher" asp-action="Index"><i class="bi bi-ticket-perforated"></i> Vouchers</a>
+                    <div class="sidebar-label">Insights</div>
+                    <a class="sidebar-link @Active("Admin", "Report")" asp-controller="Admin" asp-action="Report"><i class="bi bi-file-earmark-bar-graph"></i> Reports</a>
+                    <a class="sidebar-link @Active("Admin", "AuditLog")" asp-controller="Admin" asp-action="AuditLog"><i class="bi bi-journal-text"></i> Audit Log</a>
+                }
+                else
+                {
+                    <div class="sidebar-label">Overview</div>
+                    <a class="sidebar-link @Active("Consultant", "Dashboard")" asp-controller="Consultant" asp-action="Dashboard"><i class="bi bi-speedometer2"></i> Dashboard</a>
+                    <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Appointment" && ViewContext.RouteData.Values["action"]?.ToString() != "Scanner" ? "active" : "")" asp-controller="Appointment" asp-action="Index"><i class="bi bi-calendar-check"></i> Appointments</a>
+                    <a class="sidebar-link @Active("Appointment", "Scanner")" asp-controller="Appointment" asp-action="Scanner"><i class="bi bi-qr-code-scan"></i> Check-In Scanner</a>
+                    <div class="sidebar-label">Schedule</div>
+                    <a class="sidebar-link @Active("Consultant", "Availability")" asp-controller="Consultant" asp-action="Availability"><i class="bi bi-calendar3-week"></i> Weekly Availability</a>
+                    <a class="sidebar-link @Active("Consultant", "TimeOff")" asp-controller="Consultant" asp-action="TimeOff"><i class="bi bi-calendar-x"></i> Time Off</a>
+                    <div class="sidebar-label">My Business</div>
+                    <a class="sidebar-link @Active("Consultant", "Services")" asp-controller="Consultant" asp-action="Services"><i class="bi bi-briefcase"></i> Services</a>
+                    <a class="sidebar-link @Active("Consultant", "Profile")" asp-controller="Consultant" asp-action="Profile"><i class="bi bi-person-vcard"></i> Professional Profile</a>
+                    <a class="sidebar-link @Active("Consultant", "Reviews")" asp-controller="Consultant" asp-action="Reviews"><i class="bi bi-star"></i> Reviews</a>
+                    <a class="sidebar-link @Active("Consultant", "Report")" asp-controller="Consultant" asp-action="Report"><i class="bi bi-file-earmark-bar-graph"></i> Report</a>
+                    <a class="sidebar-link" asp-controller="Consultants" asp-action="Details" asp-route-id="@User.GetUserId()"><i class="bi bi-eye"></i> View Public Profile</a>
+                }
+                <div class="sidebar-label">Account</div>
+                <a class="sidebar-link @Active("Notification")" asp-controller="Notification" asp-action="Index"><i class="bi bi-bell"></i> Notifications <span class="badge rounded-pill bg-danger ms-auto js-bell-count d-none">0</span></a>
+                <a class="sidebar-link @Active("Account", "Profile")" asp-controller="Account" asp-action="Profile"><i class="bi bi-person-circle"></i> My Account</a>
+                <a class="sidebar-link @Active("Account", "ChangePassword")" asp-controller="Account" asp-action="ChangePassword"><i class="bi bi-key"></i> Change Password</a>
+            </nav>
+
+            <div class="sidebar-foot">
+                <img src="@User.GetPhoto()" class="avatar" width="40" height="40" alt="" />
+                <div class="min-w-0 flex-grow-1 lh-sm">
+                    <div class="fw-semibold text-truncate">@User.Identity!.Name</div>
+                    <small class="text-muted">@roleName</small>
+                </div>
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    <button class="btn btn-sm btn-light" title="Logout" aria-label="Logout"><i class="bi bi-box-arrow-right"></i></button>
+                </form>
+            </div>
+        </aside>
+
+        @* ===== Slim top bar (page title + theme, notifications, account) ===== *@
+        <header class="app-topbar app-nav sticky-top">
+            <div class="topbar-inner">
+                <button class="btn top-icon-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mainNav" aria-controls="mainNav" aria-label="Open menu"><i class="bi bi-list"></i></button>
+                <a class="brand brand-lg d-lg-none" asp-controller="@(User.IsInRole("Admin") ? "Admin" : "Consultant")" asp-action="Dashboard">
+                    <img src="~/images/logo.svg" alt="" width="34" height="34" /><div class="brand-text"><div class="brand-name">Expert<span>Link</span></div></div>
+                </a>
+                <div class="topbar-title d-none d-lg-block">@ViewData["Title"]</div>
+                <div class="ms-auto d-flex align-items-center gap-1">
+                    <button type="button" class="btn top-icon-btn" id="themeToggle" title="Toggle dark mode (Shift+D)" aria-label="Toggle dark mode">
+                        <i class="bi @(theme == "dark" ? "bi-sun" : "bi-moon-stars")"></i>
+                    </button>
+                    <div class="dropdown">
+                        <a class="btn top-icon-btn position-relative" href="#" data-bs-toggle="dropdown" id="bellToggle" aria-label="Notifications">
+                            <i class="bi bi-bell"></i>
+                            <span class="badge rounded-pill bg-danger js-bell-count d-none" id="bellCount">0</span>
+                        </a>
+                        <div class="dropdown-menu dropdown-menu-end notif-menu p-0 shadow">
+                            <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+                                <strong>Notifications</strong>
+                                <button class="btn btn-link btn-sm p-0" id="markAllRead">Mark all read</button>
+                            </div>
+                            <div id="notifList"><div class="p-3 text-muted small">Loading...</div></div>
+                            <a class="d-block text-center py-2 border-top small" asp-controller="Notification" asp-action="Index">View all</a>
+                        </div>
+                    </div>
+                    <div class="dropdown d-none d-lg-block">
+                        <a class="topbar-user dropdown-toggle" href="#" data-bs-toggle="dropdown">
+                            <img src="@User.GetPhoto()" class="avatar avatar-sm" alt="" />
+                            <span class="d-none d-xl-inline">@User.Identity!.Name</span>
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end shadow">
+                            <li class="px-3 py-2 small text-muted">Signed in as <b>@roleName</b></li>
+                            <li><hr class="dropdown-divider" /></li>
+                            <li><a class="dropdown-item" asp-controller="Account" asp-action="Profile"><i class="bi bi-person-circle"></i> My Account</a></li>
+                            <li><a class="dropdown-item" asp-controller="Account" asp-action="ChangePassword"><i class="bi bi-key"></i> Change Password</a></li>
+                            <li><hr class="dropdown-divider" /></li>
+                            <li>
+                                <form asp-controller="Account" asp-action="Logout" method="post">
+                                    <button class="dropdown-item text-danger"><i class="bi bi-box-arrow-right"></i> Logout</button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </header>
+    }
+    else
+    {
+
     <nav class="navbar navbar-expand-lg sticky-top app-nav">
         <div class="container">
-            <a class="navbar-brand brand" asp-controller="Home" asp-action="Index">
-                <img src="~/images/logo.svg" alt="" width="30" height="30" /> Expert<span>Link</span>
+            <a class="navbar-brand brand brand-lg" asp-controller="Home" asp-action="Index" aria-label="ExpertLink home">
+                <img src="~/images/logo.svg" alt="" width="40" height="40" />
+                <div class="brand-text">
+                    <div class="brand-name">Expert<span>Link</span></div>
+                    <small class="brand-tag d-none d-xl-block">Consultant Service System</small>
+                </div>
             </a>
             @* Mobile top bar: notification bell (consultant / admin - clients have it in the bottom bar) + menu button *@
             <div class="d-flex align-items-center gap-1 d-lg-none ms-auto">
@@ -105,6 +227,7 @@
                         if (User.IsInRole("Client"))
                         {
                             <li class="nav-item"><a class="nav-link @Active("Appointment") @Active("Booking")" asp-controller="Appointment" asp-action="Index"><i class="bi bi-calendar-check"></i> My Appointments</a></li>
+                            <li class="nav-item"><a class="nav-link @Active("Favourites")" asp-controller="Favourites" asp-action="Index"><i class="bi bi-heart"></i> Favourites</a></li>
                         }
                     }
                 </ul>
@@ -171,6 +294,7 @@
             </div>
         </div>
     </nav>
+    }
 
     <main class="flex-grow-1">
         <div class="container mt-3" id="flash">

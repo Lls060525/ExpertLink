@@ -19,6 +19,8 @@
 
     // Escape text for safe HTML insertion
     app.esc = s => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
+    // **Name** in notification text -> bold name (escaped first, so it is safe)
+    app.notifHtml = s => app.esc(s).replace(/\*\*(.+?)\*\*/g, '<b class="notif-name">$1</b>');
 
     // Bootstrap toast
     app.toast = function (message, opts = {}) {
@@ -31,7 +33,9 @@
         const body = el.querySelector('.toast-body');
         const icon = document.createElement('i');
         icon.className = 'bi ' + (opts.icon || 'bi-bell') + ' me-2';
-        body.append(icon, document.createTextNode(message));
+        const text = document.createElement('span');
+        text.innerHTML = app.notifHtml(message);
+        body.append(icon, text);
         if (opts.url) { body.style.cursor = 'pointer'; body.addEventListener('click', () => location.href = opts.url); }
         wrap.appendChild(el);
         new bootstrap.Toast(el, { delay: opts.delay || 6000 }).show();
@@ -138,6 +142,96 @@
 
     // ------------------------------------------------ tooltips
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
+
+    // ------------------------------------------------ date range validation
+    // Any form with <input type="date" data-range="from"> and data-range="to":
+    //  - the calendar pickers cannot choose an impossible range (min / max)
+    //  - typing a wrong range shows an error and blocks the submit
+    //  - optional data-range-max-days on the "to" input limits the length
+    document.querySelectorAll('form').forEach(form => {
+        const from = form.querySelector('input[type=date][data-range=from]');
+        const to = form.querySelector('input[type=date][data-range=to]');
+        if (!from || !to) return;
+        const maxDays = +to.dataset.rangeMaxDays || 0;
+
+        function message(input, text) {
+            let fb = input.parentElement.querySelector('.range-feedback');
+            if (!fb) {
+                fb = document.createElement('div');
+                fb.className = 'invalid-feedback range-feedback';
+                input.insertAdjacentElement('afterend', fb);
+            }
+            fb.textContent = text || '';
+            input.classList.toggle('is-invalid', !!text);
+        }
+        function check() {
+            from.max = to.value || '';
+            to.min = from.value || '';
+            message(from, ''); message(to, '');
+            if (!from.value || !to.value) return true;
+            if (from.value > to.value) {               // yyyy-mm-dd strings compare correctly
+                message(to, '"To" date must be on or after the "From" date.');
+                return false;
+            }
+            if (maxDays) {
+                const days = (new Date(to.value) - new Date(from.value)) / 86400000 + 1;
+                if (days > maxDays) { message(to, `The range can be at most ${maxDays} days.`); return false; }
+            }
+            return true;
+        }
+        from.addEventListener('change', check);
+        to.addEventListener('change', check);
+        form.addEventListener('submit', e => {
+            if (!check()) { e.preventDefault(); e.stopImmediatePropagation(); to.focus(); }
+        });
+        check();
+    });
+
+    // ------------------------------------------------ favourite consultants (heart buttons)
+    // Every [data-fav=id] button for the same consultant is updated together.
+    document.addEventListener('click', async e => {
+        const btn = e.target.closest('button[data-fav]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const id = btn.dataset.fav;
+        btn.disabled = true;
+        try {
+            const token = document.querySelector('#antiForgery input[name=__RequestVerificationToken]')?.value || '';
+            const r = await fetch('/Favourites/Toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', 'RequestVerificationToken': token },
+                body: new URLSearchParams({ id, __RequestVerificationToken: token })
+            });
+            if (!r.ok) throw new Error();
+            const d = await r.json();
+            document.querySelectorAll(`button[data-fav="${id}"]`).forEach(b => {
+                b.classList.toggle('on', d.saved);
+                b.setAttribute('aria-pressed', d.saved);
+                b.title = d.saved ? 'Remove from favourites' : 'Save to favourites';
+                const i = b.querySelector('i');
+                i.className = 'bi ' + (d.saved ? 'bi-heart-fill' : 'bi-heart');
+                const label = b.querySelector('.fav-label');
+                if (label) label.textContent = d.saved ? 'Saved' : 'Save';
+                if (d.saved) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+            });
+            document.querySelectorAll(`[data-fav-count="${id}"]`).forEach(c => c.textContent = d.count);
+            app.toast(d.saved ? 'Saved to your favourites.' : 'Removed from your favourites.',
+                { type: d.saved ? 'success' : 'dark', icon: d.saved ? 'bi-heart-fill' : 'bi-heart', url: d.saved ? '/Favourites' : null });
+
+            // On the My Favourites page, removing one hides its card
+            const col = document.querySelector(`[data-fav-col="${id}"]`);
+            if (col && !d.saved) {
+                col.remove();
+                const left = document.querySelectorAll('[data-fav-col]').length;
+                const cnt = document.getElementById('favCount'); if (cnt) cnt.textContent = left;
+                if (left === 0) document.getElementById('favEmpty')?.classList.remove('d-none');
+            }
+        } catch {
+            app.toast('Could not update your favourites. Please try again.', { type: 'danger', icon: 'bi-exclamation-triangle' });
+        }
+        btn.disabled = false;
+    });
 
     // ------------------------------------------------ debounce helper
     app.debounce = (fn, ms = 350) => { let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); }; };

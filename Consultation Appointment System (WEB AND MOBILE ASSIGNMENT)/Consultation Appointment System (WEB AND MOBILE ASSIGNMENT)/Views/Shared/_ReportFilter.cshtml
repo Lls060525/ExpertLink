@@ -19,11 +19,11 @@
     <div class="row g-2 align-items-end">
         <div class="col-6 col-md-3">
             <label class="form-label small mb-1" for="from">From</label>
-            <input type="date" name="from" id="from" value="@fromStr" class="form-control" required />
+            <input type="date" name="from" id="from" value="@fromStr" class="form-control" required data-range="from" />
         </div>
         <div class="col-6 col-md-3">
             <label class="form-label small mb-1" for="to">To</label>
-            <input type="date" name="to" id="to" value="@toStr" class="form-control" required />
+            <input type="date" name="to" id="to" value="@toStr" class="form-control" required data-range="to" data-range-max-days="366" />
         </div>
         <div class="col-md-2 d-grid">
             <button class="btn btn-primary"><i class="bi bi-arrow-repeat"></i> Update</button>
@@ -51,13 +51,4 @@
         <div class="alert alert-warning py-2 small mt-2 mb-0"><i class="bi bi-exclamation-triangle"></i> @err</div>
     }
 </form>
-<script>
-    // client-side check: end date must not be before the start date
-    document.getElementById('reportForm').addEventListener('submit', e => {
-        const f = document.getElementById('from').value, t = document.getElementById('to').value;
-        if (f && t && t < f) {
-            e.preventDefault();
-            app.toast('The "To" date must be on or after the "From" date.', { type: 'danger', icon: 'bi-exclamation-triangle' });
-        }
-    });
-</script>
+@* From / To check is done by the shared date-range validation in site.js (data-range attributes) *@

@@ -28,4 +28,5 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<UserToken> UserTokens => Set<UserToken>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();
+    public DbSet<Favourite> Favourites => Set<Favourite>();
 }

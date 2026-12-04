@@ -20,7 +20,7 @@
             list.innerHTML = data.items.length === 0
                 ? '<div class="p-3 text-muted small">No notifications yet.</div>'
                 : data.items.map(n =>
-                    `<a class="notif-item ${n.isRead ? '' : 'unread'}" href="/Notification/Open/${n.id}">${app.esc(n.message)}
+                    `<a class="notif-item ${n.isRead ? '' : 'unread'}" href="/Notification/Open/${n.id}">${app.notifHtml(n.message)}
                        <div class="text-muted" style="font-size:.75rem">${app.esc(n.time)}</div></a>`).join('');
         } catch (e) { /* ignore */ }
     }

@@ -1,5 +1,6 @@
 using ExpertLink.Data;
 using ExpertLink.Models;
+using ExpertLink.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +20,8 @@ public class ConsultantsController(AppDbContext db) : Controller
         return View(vm);
     }
 
-    private async Task<PagedList<ConsultantCardVM>> Search(ConsultantSearchVM vm)
+    // Shared filters for the list view and the map view
+    private IQueryable<Consultant> Filter(ConsultantSearchVM vm)
     {
         var q = db.Consultants.Where(c => c.IsApproved && c.IsActive);
 
@@ -33,6 +35,49 @@ public class ConsultantsController(AppDbContext db) : Controller
         if (vm.Mode == "online") q = q.Where(c => c.Services.Any(s => s.IsActive && s.AllowOnline));
         if (vm.Mode == "inperson") q = q.Where(c => c.Services.Any(s => s.IsActive && s.AllowInPerson));
         if (vm.MaxFee != null) q = q.Where(c => c.Services.Any(s => s.IsActive && s.Fee <= vm.MaxFee));
+        return q;
+    }
+
+    // MAP VIEW (AJAX): consultants matching the same filters who have an office location
+    // and offer in-person sessions -> pins on the Leaflet map.
+    public async Task<IActionResult> MapData(ConsultantSearchVM vm)
+    {
+        var list = await Filter(vm)
+            .Where(c => c.Latitude != null && c.Longitude != null && c.Services.Any(s => s.IsActive && s.AllowInPerson))
+            .Select(c => new
+            {
+                id = c.Id,
+                name = c.Name,
+                title = c.Title,
+                photo = c.PhotoURL,
+                category = c.Category != null ? c.Category.Name : null,
+                rating = c.Appointments.Where(a => a.Review != null).Average(a => (double?)a.Review!.Rating) ?? 0,
+                reviews = c.Appointments.Count(a => a.Review != null),
+                minFee = c.Services.Where(s => s.IsActive).Min(s => (decimal?)s.Fee),
+                address = c.OfficeAddress,
+                lat = c.Latitude,
+                lng = c.Longitude,
+            })
+            .ToListAsync();
+
+        var total = await Filter(vm).CountAsync();
+        return Json(new
+        {
+            total,
+            items = list.Select(x => new
+            {
+                x.id, x.name, x.title, x.category, x.reviews, x.address, x.lat, x.lng,
+                photo = Helper.Avatar(x.photo),
+                rating = Math.Round(x.rating, 1),
+                fee = x.minFee != null ? Helper.Money(x.minFee.Value) : null,
+                url = Url.Action("Details", new { id = x.id }),
+            })
+        });
+    }
+
+    private async Task<PagedList<ConsultantCardVM>> Search(ConsultantSearchVM vm)
+    {
+        var q = Filter(vm);
 
         var cards = q.Select(c => new ConsultantCardVM
         {
@@ -82,6 +127,9 @@ public class ConsultantsController(AppDbContext db) : Controller
         ViewBag.Rating = reviews.Count > 0 ? reviews.Average(r => r.Rating) : 0;
         ViewBag.Breakdown = Enumerable.Range(1, 5).Reverse().Select(n => new { Stars = n, Count = reviews.Count(r => r.Rating == n) }).ToList();
         ViewBag.Sessions = await db.Appointments.CountAsync(a => a.ConsultantId == id && a.Status == AppointmentStatus.Completed);
+        ViewBag.FavCount = await db.Favourites.CountAsync(f => f.ConsultantId == id);
+        var me = User.IsInRole("Client") ? User.GetUserId() : 0;
+        ViewBag.IsFavourite = me != 0 && await db.Favourites.AnyAsync(f => f.ConsultantId == id && f.ClientId == me);
         return View(c);
     }
 }

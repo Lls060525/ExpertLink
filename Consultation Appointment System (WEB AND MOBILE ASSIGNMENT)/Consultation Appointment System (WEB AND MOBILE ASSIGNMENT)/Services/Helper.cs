@@ -115,4 +115,32 @@ public class Helper(IWebHostEnvironment en, IHttpContextAccessor ct)
     public static string Avatar(string? url) => string.IsNullOrEmpty(url) ? "/images/avatar.svg" : url;
 
     public static string Money(decimal amount) => "RM " + amount.ToString("N2");
+
+    // Notification text: **Name** is shown in bold (everything is HTML-encoded first, so it is safe)
+    public static string NotifHtml(string? message) =>
+        Regex.Replace(System.Net.WebUtility.HtmlEncode(message ?? ""), @"\*\*(.+?)\*\*", "<b class=\"notif-name\">$1</b>");
+
+    // Amount in words for official receipts, e.g. 120.50 -> "Ringgit Malaysia One Hundred Twenty and Sen Fifty Only"
+    public static string MoneyInWords(decimal amount)
+    {
+        amount = Math.Round(Math.Abs(amount), 2);
+        long ringgit = (long)Math.Floor(amount);
+        int sen = (int)((amount - ringgit) * 100);
+        var text = "Ringgit Malaysia " + (ringgit == 0 ? "Zero" : Words(ringgit));
+        if (sen > 0) text += " and Sen " + Words(sen);
+        return text + " Only";
+    }
+
+    private static readonly string[] Ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+        "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+    private static readonly string[] Tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+    private static string Words(long n)
+    {
+        if (n < 20) return Ones[n];
+        if (n < 100) return Tens[n / 10] + (n % 10 > 0 ? " " + Ones[n % 10] : "");
+        if (n < 1000) return Ones[n / 100] + " Hundred" + (n % 100 > 0 ? " " + Words(n % 100) : "");
+        if (n < 1_000_000) return Words(n / 1000) + " Thousand" + (n % 1000 > 0 ? " " + Words(n % 1000) : "");
+        return Words(n / 1_000_000) + " Million" + (n % 1_000_000 > 0 ? " " + Words(n % 1_000_000) : "");
+    }
 }

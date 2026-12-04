@@ -4,6 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpertLink.Services;
 
+// One voucher card on the payment page
+public record VoucherOption(Voucher Voucher, decimal Discount, bool Eligible, string? Reason, int? Left);
+
 public record VoucherResult(Voucher? Voucher, decimal Discount, string? Error)
 {
     public bool Ok => Error == null;
@@ -12,7 +15,7 @@ public record VoucherResult(Voucher? Voucher, decimal Discount, string? Error)
 // All voucher rules in one place (used by the AJAX "Apply" button AND re-checked on payment)
 public class VoucherService(AppDbContext db)
 {
-    public const decimal MinPayable = 1.00m;   // a voucher cannot make a booking completely free
+    public const decimal MinPayable = StripeService.MinAmount;   // a voucher cannot go below Stripe's minimum charge
 
     public static string Normalize(string? code) => (code ?? "").Trim().ToUpperInvariant();
 
@@ -41,6 +44,36 @@ public class VoucherService(AppDbContext db)
         var discount = Compute(v, fee);
         if (discount <= 0) return new(null, 0, $"This voucher cannot be used on a {Helper.Money(fee)} booking.");
         return new(v, discount, null);
+    }
+
+    // Vouchers to show on the payment page: currently valid ones the client has not used up,
+    // usable ones first (biggest saving first), then ones that need a higher spend.
+    public async Task<List<VoucherOption>> AvailableAsync(int clientId, decimal fee)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var rows = await db.Vouchers
+            .Where(v => v.IsActive && (v.StartDate == null || v.StartDate <= today) && v.EndDate >= today)
+            .Select(v => new
+            {
+                V = v,
+                Used = v.Payments.Count(p => p.Status == PaymentStatus.Paid),
+                Mine = v.Payments.Count(p => p.Status == PaymentStatus.Paid && p.Appointment.ClientId == clientId)
+            })
+            .ToListAsync();
+
+        var list = new List<VoucherOption>();
+        foreach (var r in rows)
+        {
+            if (r.V.UsageLimit != null && r.Used >= r.V.UsageLimit) continue;   // fully redeemed
+            if (r.Mine >= r.V.PerClientLimit) continue;                          // this client used it up
+            int? left = r.V.UsageLimit == null ? null : r.V.UsageLimit - r.Used;
+            var discount = Compute(r.V, fee);
+            string? reason = fee < r.V.MinSpend ? $"Spend {Helper.Money(r.V.MinSpend - fee)} more to use this voucher"
+                           : discount <= 0 ? "Not available for this booking"
+                           : null;
+            list.Add(new VoucherOption(r.V, reason == null ? discount : 0, reason == null, reason, left));
+        }
+        return list.OrderByDescending(o => o.Eligible).ThenByDescending(o => o.Discount).ThenBy(o => o.Voucher.EndDate).ToList();
     }
 
     public static decimal Compute(Voucher v, decimal fee)
