@@ -23,8 +23,8 @@ public class HomeController(AppDbContext db, Helper hp) : Controller
             .Where(c => c.IsApproved && c.IsActive)
             .Select(c => new ConsultantCardVM
             {
-                Id = c.Id, Name = c.Name, Title = c.Title, PhotoURL = c.PhotoURL,
-                Category = c.Category!.Name, CategoryIcon = c.Category.Icon,
+                Id = c.Id, Name = c.Name, Title = c.Title, PhotoURL = c.PhotoStatus == PhotoStatus.Approved ? c.PhotoURL : null,
+                Category = c.CustomSpecialty ?? c.Category!.Name, CategoryIcon = c.Category.Icon,
                 YearsExperience = c.YearsExperience,
                 Rating = c.Appointments.Where(a => a.Review != null).Average(a => (double?)a.Review!.Rating) ?? 0,
                 ReviewCount = c.Appointments.Count(a => a.Review != null),
@@ -34,6 +34,18 @@ public class HomeController(AppDbContext db, Helper hp) : Controller
             })
             .OrderByDescending(c => c.Rating).ThenByDescending(c => c.ReviewCount)
             .Take(4)
+            .ToListAsync();
+
+        // Real client reviews for the "What clients say" section
+        ViewBag.Reviews = await db.Reviews
+            .Where(r => r.Rating >= 4 && r.Comment != null && r.Comment != "")
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => new HomeReviewVM
+            {
+                Rating = r.Rating, Comment = r.Comment!, ClientName = r.Appointment.Client.Name, ClientPhoto = r.Appointment.Client.PhotoURL,
+                ConsultantName = r.Appointment.Consultant.Name, ServiceName = r.Appointment.Service.Name
+            })
+            .Take(3)
             .ToListAsync();
 
         ViewBag.Stats = new
@@ -46,6 +58,16 @@ public class HomeController(AppDbContext db, Helper hp) : Controller
     }
 
     public IActionResult Privacy() => View();
+
+    public class HomeReviewVM
+    {
+        public int Rating { get; set; }
+        public string Comment { get; set; } = "";
+        public string ClientName { get; set; } = "";
+        public string? ClientPhoto { get; set; }
+        public string ConsultantName { get; set; } = "";
+        public string ServiceName { get; set; } = "";
+    }
 
     // AJAX: save theme preference (cookie for everyone, DB for signed-in users)
     [HttpPost, ValidateAntiForgeryToken]

@@ -1,5 +1,22 @@
 @model ConsultantCardVM
+@inject FavouriteService Favs
+@{
+    var favIds = await Favs.IdsAsync();
+    bool isFav = favIds.Contains(Model.Id);
+}
 <div class="card-soft consultant-card p-3 d-flex flex-column">
+    @* Heart: clients save / unsave (AJAX); guests are sent to login *@
+    @if (User.IsInRole("Client"))
+    {
+        <button type="button" class="fav-btn @(isFav ? "on" : "")" data-fav="@Model.Id" aria-pressed="@(isFav ? "true" : "false")"
+                aria-label="@(isFav ? "Remove " + Model.Name + " from favourites" : "Save " + Model.Name + " to favourites")" title="@(isFav ? "Remove from favourites" : "Save to favourites")">
+            <i class="bi @(isFav ? "bi-heart-fill" : "bi-heart")"></i>
+        </button>
+    }
+    else if (User.Identity?.IsAuthenticated != true)
+    {
+        <a class="fav-btn" asp-controller="Account" asp-action="Login" asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)" aria-label="Log in to save favourites" title="Log in to save favourites"><i class="bi bi-heart"></i></a>
+    }
     <div class="d-flex gap-3 align-items-center">
         <img src="@Helper.Avatar(Model.PhotoURL)" class="avatar" alt="@Model.Name" />
         <div class="min-w-0">

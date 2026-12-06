@@ -11,7 +11,7 @@ namespace ExpertLink.Controllers;
 
 // SECURITY MODULE: login, logout, registration, e-mail verification,
 // password reset/change, profile, captcha, temporary login blocking.
-public class AccountController(AppDbContext db, Helper hp, EmailService email, CaptchaService captcha, NotificationService ns) : Controller
+public class AccountController(AppDbContext db, Helper hp, EmailService email, CaptchaService captcha, NotificationService ns, AuditService audit) : Controller
 {
     private const int MaxFailedAttempts = 3;
     private const int LockoutMinutes = 5;
@@ -75,11 +75,13 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
             if (u == null)
             {
                 ModelState.AddModelError("", "Invalid email or password.");
+                await audit.LogAsync(AuditActions.LoginFailed, "User", null, $"Unknown email: {mail}");
             }
             else if (u.LockoutEnd != null && u.LockoutEnd > DateTime.Now)
             {
                 var mins = Math.Ceiling((u.LockoutEnd.Value - DateTime.Now).TotalMinutes);
                 ModelState.AddModelError("", $"Your account is temporarily locked because of too many failed attempts. Please try again in {mins} minute(s).");
+                await audit.LogAsync(AuditActions.LoginBlocked, "User", u.Id, $"Login attempt while locked ({mins} min left)", u);
             }
             else if (!hp.VerifyPassword(u.Hash, vm.Password))
             {
@@ -95,6 +97,10 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
                     ModelState.AddModelError("", $"Invalid email or password. {MaxFailedAttempts - u.FailedLoginCount} attempt(s) left before your account is temporarily locked.");
                 }
                 await db.SaveChangesAsync();
+                if (u.LockoutEnd != null)
+                    await audit.LogAsync(AuditActions.AccountLocked, "User", u.Id, $"Locked for {LockoutMinutes} minutes after {MaxFailedAttempts} wrong passwords", u);
+                else
+                    await audit.LogAsync(AuditActions.LoginFailed, "User", u.Id, $"Wrong password ({u.FailedLoginCount}/{MaxFailedAttempts})", u);
             }
             else if (!u.IsActive)
             {
@@ -121,6 +127,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         HttpContext.Session.Remove("LoginFails");
 
         await hp.SignIn(u, vm.RememberMe);
+        await audit.LogAsync(AuditActions.Login, "User", u.Id, vm.RememberMe ? "Signed in (remember me)" : "Signed in", u);
         hp.SetThemeCookie(u.Theme);
         TempData["Info"] = $"Welcome back, {u.Name}!";
 
@@ -132,6 +139,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
     [HttpPost, Authorize, ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
+        await audit.LogAsync(AuditActions.Logout, "User", User.GetUserId());
         await hp.SignOut();
         TempData["Info"] = "You have been logged out.";
         return RedirectToAction("Index", "Home");
@@ -151,8 +159,8 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(RegisterVM vm)
     {
-        await ValidateRegistration(vm);
-        if (!ModelState.IsValid) return View(vm);
+        await ValidateRegistration(vm, photoRequired: false);
+        if (!ModelState.IsValid) return View(KeepPhoto(vm));
 
         var c = new Client
         {
@@ -162,10 +170,11 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
             Hash = hp.HashPassword(vm.Password),
             CreatedAt = DateTime.Now,
         };
-        if (vm.Photo != null) c.PhotoURL = hp.SavePhoto(vm.Photo, "users");
+        c.PhotoURL = SaveRegistrationPhoto(vm);
 
         db.Clients.Add(c);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.Registered, "User", c.Id, "New client account", c);
 
         await SendVerificationEmail(c);
         return RedirectToAction("Login");
@@ -174,24 +183,28 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
     // =======================================================================
     // Registration (Consultant application - requires admin approval)
     // =======================================================================
-    public IActionResult RegisterConsultant()
+    public async Task<IActionResult> RegisterConsultant()
     {
         if (User.Identity?.IsAuthenticated == true) return RedirectToAction("Index", "Home");
-        ViewBag.Categories = CategoryList();
+        ViewBag.Categories = await Specialty.ListAsync(db);
+        ViewBag.OthersId = (await Specialty.GetOrCreateOthersAsync(db)).Id;
         return View(new ConsultantRegisterVM());
     }
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> RegisterConsultant(ConsultantRegisterVM vm)
     {
-        await ValidateRegistration(vm);
-        if (vm.CategoryId != null && !await db.Categories.AnyAsync(c => c.Id == vm.CategoryId && c.IsActive))
-            ModelState.AddModelError("CategoryId", "Invalid specialty.");
+        // A clear photo of the consultant's face is compulsory (checked again by the admin before approval)
+        await ValidateRegistration(vm, photoRequired: true);
+        var (custom, catError, customError) = await Specialty.CheckAsync(db, vm.CategoryId, vm.CustomSpecialty);
+        if (catError != null) ModelState.AddModelError("CategoryId", catError);
+        if (customError != null) ModelState.AddModelError("CustomSpecialty", customError);
 
         if (!ModelState.IsValid)
         {
-            ViewBag.Categories = CategoryList();
-            return View(vm);
+            ViewBag.Categories = await Specialty.ListAsync(db);
+            ViewBag.OthersId = (await Specialty.GetOrCreateOthersAsync(db)).Id;
+            return View(KeepPhoto(vm));
         }
 
         var c = new Consultant
@@ -201,23 +214,26 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
             Phone = vm.Phone,
             Hash = hp.HashPassword(vm.Password),
             CategoryId = vm.CategoryId,
+            CustomSpecialty = custom,
             Title = vm.Title.Trim(),
             Qualification = vm.Qualification.Trim(),
-            YearsExperience = vm.YearsExperience,
+            YearsExperience = vm.YearsExperience!.Value,
             IsApproved = false,
+            PhotoStatus = PhotoStatus.Pending,
             CreatedAt = DateTime.Now,
         };
-        if (vm.Photo != null) c.PhotoURL = hp.SavePhoto(vm.Photo, "users");
+        c.PhotoURL = SaveRegistrationPhoto(vm);
 
         db.Consultants.Add(c);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.Registered, "User", c.Id, "New consultant application (pending approval)", c);
 
-        await ns.NotifyAdminsAsync($"New consultant application from {c.Name}.", $"/Admin/UserDetail/{c.Id}");
+        await ns.NotifyAdminsAsync($"**{c.Name}** applied as a consultant · verify photo & review", $"/Admin/UserDetail/{c.Id}");
         await SendVerificationEmail(c);
         return RedirectToAction("Login");
     }
 
-    private async Task ValidateRegistration(RegisterVM vm)
+    private async Task ValidateRegistration(RegisterVM vm, bool photoRequired)
     {
         var mail = (vm.Email ?? "").Trim().ToLower();
         if (await db.Users.AnyAsync(u => u.Email == mail))
@@ -230,13 +246,35 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         {
             var err = hp.ValidatePhoto(vm.Photo);
             if (err != "") ModelState.AddModelError("Photo", err);
+            // invalid file (wrong type / too big): do not keep it
+            if (ModelState.TryGetValue("Photo", out var entry) && entry.Errors.Count > 0) vm.Photo = null;
+        }
+        if (vm.Photo == null && !hp.TempPhotoExists(vm.PhotoTemp))
+        {
+            vm.PhotoTemp = null;
+            if (photoRequired && !(ModelState.TryGetValue("Photo", out var e) && e.Errors.Count > 0))
+                ModelState.AddModelError("Photo", "A profile photo showing your face is required for consultants.");
         }
         vm.Captcha = "";
     }
 
-    private List<SelectListItem> CategoryList() =>
-        db.Categories.Where(c => c.IsActive).OrderBy(c => c.Name)
-          .Select(c => new SelectListItem(c.Name, c.Id.ToString())).ToList();
+    // The form failed validation: keep the chosen photo on the server so the user does not lose it
+    private T KeepPhoto<T>(T vm) where T : RegisterVM
+    {
+        if (vm.Photo != null)
+        {
+            try { vm.PhotoTemp = hp.SaveTempPhoto(vm.Photo); }
+            catch (Exception) { vm.PhotoTemp = null; }   // unreadable image
+        }
+        ModelState.Remove(nameof(RegisterVM.PhotoTemp));   // so the hidden field shows the new value
+        return vm;
+    }
+
+    private string? SaveRegistrationPhoto(RegisterVM vm)
+    {
+        if (vm.Photo != null) return hp.SavePhoto(vm.Photo, "users");
+        return hp.PromoteTempPhoto(vm.PhotoTemp, "users");
+    }
 
     // =======================================================================
     // E-mail verification
@@ -273,6 +311,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         db.UserTokens.Remove(t);
         await db.SaveChangesAsync();
 
+        await audit.LogAsync(AuditActions.EmailVerified, "User", t.User.Id, null, t.User);
         TempData["Info"] = t.User is Consultant
             ? "Email verified! You can now log in and complete your profile while the admin reviews your application."
             : "Email verified! You can now log in.";
@@ -326,6 +365,9 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
                 TempData["DemoLink"] = link;
         }
 
+        await audit.LogAsync(AuditActions.PasswordResetRequested, "User", u?.Id,
+            u != null ? $"Reset link sent to {u.Email}" : $"Unknown email: {mail}", u);
+
         // Same message whether or not the e-mail exists (prevents account enumeration)
         TempData["Info"] = "If the email is registered, a password reset link has been sent to it.";
         return RedirectToAction("Login");
@@ -360,6 +402,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         db.UserTokens.RemoveRange(db.UserTokens.Where(x => x.UserId == t.UserId && x.Purpose == "Reset"));
         await db.SaveChangesAsync();
 
+        await audit.LogAsync(AuditActions.PasswordReset, "User", t.User.Id, "Password reset via email link", t.User);
         TempData["Info"] = "Your password has been reset. Please log in with your new password.";
         return RedirectToAction("Login");
     }
@@ -388,6 +431,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         email.Send(u.Email, "Your ExpertLink password was changed",
             EmailService.Template("Password changed", $"<p>Hi {WebUtility.HtmlEncode(u.Name)},</p><p>Your password was changed on {DateTime.Now:d MMM yyyy, h:mm tt}. If this was not you, please reset your password immediately.</p>"));
 
+        await audit.LogAsync(AuditActions.PasswordChanged, "User", u.Id);
         TempData["Info"] = "Password changed successfully.";
         return RedirectToAction("Profile");
     }
@@ -438,6 +482,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         }
         await db.SaveChangesAsync();
         await hp.RefreshSignIn(u);
+        await audit.LogAsync(AuditActions.ProfileUpdated, "User", u.Id);
 
         TempData["Info"] = "Profile updated.";
         return RedirectToAction("Profile");

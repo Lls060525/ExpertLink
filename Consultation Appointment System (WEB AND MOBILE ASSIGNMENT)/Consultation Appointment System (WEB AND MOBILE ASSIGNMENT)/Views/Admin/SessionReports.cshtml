@@ -1,0 +1,122 @@
+@model PagedList<SessionReport>
+@{
+    ViewData["Title"] = "Session Reports";
+    ReportStatus? current = ViewBag.Status;
+    var flagged = (List<Consultant>)ViewBag.Flagged;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h2 class="page-title mb-0"><i class="bi bi-flag text-primary"></i> Session Reports</h2>
+        <p class="text-muted mb-0">Problems reported by clients about their appointments · <b>@ViewBag.OpenCount</b> open · @Model.TotalCount found.</p>
+    </div>
+</div>
+
+@if (flagged.Count > 0)
+{
+    <div class="card-soft p-3 mb-3 border border-danger">
+        <h6 class="fw-bold mb-2"><i class="bi bi-exclamation-octagon text-danger"></i> Consultants with no-show strikes</h6>
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var c in flagged)
+            {
+                <a asp-action="UserDetail" asp-route-id="@c.Id" class="btn btn-sm @(c.FlaggedForReview ? "btn-danger" : "btn-outline-warning")">
+                    @c.Name · @c.NoShowStrikes strike(s)@(c.FlaggedForReview ? " · review" : "")
+                </a>
+            }
+        </div>
+        <div class="small text-muted mt-2">@ConductService.WarnAt strikes = warning sent automatically · @ConductService.FlagAt strikes = flagged. Open a consultant to warn, reset strikes or deactivate.</div>
+    </div>
+}
+
+<form method="get" class="card-soft p-3 mb-3 row g-2 align-items-end" novalidate>
+    <div class="col-md-5">
+        <label class="form-label small mb-1" for="search">Search</label>
+        <input name="search" id="search" value="@ViewBag.Search" class="form-control" placeholder="Report ID (RPT-00012), booking ref (EXL-00005), client or consultant name" data-search />
+    </div>
+    <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="consultantId">Consultant</label>
+        <select name="consultantId" id="consultantId" class="form-select" asp-items="ViewBag.Consultants">
+            <option value="">All consultants</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="status">Status</label>
+        <select name="status" id="status" class="form-select">
+            <option value="">All</option>
+            @foreach (var st in Enum.GetValues<ReportStatus>())
+            {
+                <option value="@st" selected="@(current == st)">@st</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2 d-flex gap-1">
+        <button class="btn btn-primary flex-grow-1"><i class="bi bi-funnel"></i> Filter</button>
+        <a asp-action="SessionReports" class="btn btn-light" title="Clear"><i class="bi bi-x-lg"></i></a>
+    </div>
+</form>
+
+<div class="card-soft">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead><tr><th class="ps-3">Report</th><th>Booking</th><th>Client</th><th>Consultant</th><th style="min-width:240px">Problem</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="7"><div class="empty-state"><i class="bi bi-flag"></i>No reports found.</div></td></tr>
+                }
+                @foreach (var r in Model.Items)
+                {
+                    var a = r.Appointment;
+                    <tr>
+                        <td class="ps-3 text-nowrap"><b>@r.Reference</b><div class="small text-muted">@r.CreatedAt.ToString("d MMM yyyy, h:mm tt")</div></td>
+                        <td class="text-nowrap">
+                            <a asp-controller="Appointment" asp-action="Details" asp-route-id="@a.Id">@a.Reference</a>
+                            <div class="small text-muted">@a.Date.ToString("d MMM") · @a.StartTime.Time12() · <i class="bi @a.Mode.Icon()"></i></div>
+                            <partial name="_StatusBadge" model="a.Status" />
+                        </td>
+                        <td>@a.Client.Name</td>
+                        <td><a asp-action="UserDetail" asp-route-id="@a.ConsultantId">@a.Consultant.Name</a>@if (a.Consultant.NoShowStrikes > 0) { <div class="small text-danger">@a.Consultant.NoShowStrikes strike(s)</div> }</td>
+                        <td>
+                            <div style="white-space:pre-line">@r.Reason</div>
+                            @if (r.AdminNote != null)
+                            {
+                                <div class="small bg-body-tertiary rounded p-1 mt-1"><b>Admin:</b> @r.AdminNote</div>
+                            }
+                        </td>
+                        <td class="text-nowrap">
+                            <span class="badge @r.Status.Badge()">@r.Status</span>
+                            @if (r.ResolvedAt != null) { <div class="small text-muted">@r.ResolvedAt.Value.ToString("d MMM, h:mm tt")</div> }
+                        </td>
+                        <td class="text-end pe-3">
+                            <button type="button" class="btn btn-sm btn-light" data-bs-toggle="collapse" data-bs-target="#upd@(r.Id)"><i class="bi bi-pencil-square"></i> Update</button>
+                        </td>
+                    </tr>
+                    <tr class="collapse" id="upd@(r.Id)">
+                        <td colspan="7" class="bg-body-tertiary">
+                            <form asp-action="UpdateReport" method="post" class="row g-2 align-items-end">
+                                <input type="hidden" name="Id" value="@r.Id" />
+                                <div class="col-md-2">
+                                    <label class="form-label small mb-1">Status</label>
+                                    <select name="Status" class="form-select form-select-sm">
+                                        @foreach (var st in Enum.GetValues<ReportStatus>())
+                                        {
+                                            <option value="@st" selected="@(r.Status == st || (r.Status == ReportStatus.Open && st == ReportStatus.Resolved))">@st</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-md-8">
+                                    <label class="form-label small mb-1">Note to the client (optional)</label>
+                                    <input name="AdminNote" value="@r.AdminNote" maxlength="500" class="form-control form-control-sm" placeholder="e.g. Refunded RM 50 manually / Consultant contacted" />
+                                </div>
+                                <div class="col-md-2 d-grid"><button class="btn btn-sm btn-primary">Save</button></div>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+        <small class="text-muted">Showing @Model.FirstItem-@Model.LastItem of @Model.TotalCount</small>
+        <partial name="_Pager" model="new PagerVM(Model.Page, Model.TotalPages)" />
+    </div>
+</div>

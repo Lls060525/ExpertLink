@@ -8,6 +8,8 @@
     var days = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday };
     bool isClient = User.IsInRole("Client");
     bool anon = User.Identity?.IsAuthenticated != true;
+    bool isFav = ViewBag.IsFavourite;
+    int favCount = ViewBag.FavCount;
 }
 @section Styles {
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -19,18 +21,35 @@
             <div class="profile-cover"></div>
             <div class="px-4 pb-4 profile-head">
                 <div class="d-flex flex-column flex-sm-row gap-3 align-items-sm-end">
-                    <img src="@Helper.Avatar(Model.PhotoURL)" class="avatar avatar-xl" alt="@Model.Name" />
-                    <div class="pb-2">
-                        <h3 class="fw-bold mb-0">@Model.Name</h3>
+                    <img src="@Helper.Avatar(Model.PhotoStatus == PhotoStatus.Approved ? Model.PhotoURL : null)" class="avatar avatar-xl" alt="@Model.Name" />
+                    <div class="pb-2 flex-grow-1">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <h3 class="fw-bold mb-0 me-auto">@Model.Name</h3>
+                            @if (isClient)
+                            {
+                                <button type="button" class="btn btn-sm fav-pill @(isFav ? "on" : "")" data-fav="@Model.Id" aria-pressed="@(isFav ? "true" : "false")">
+                                    <i class="bi @(isFav ? "bi-heart-fill" : "bi-heart")"></i> <span class="fav-label">@(isFav ? "Saved" : "Save")</span>
+                                </button>
+                            }
+                            else if (anon)
+                            {
+                                <a class="btn btn-sm fav-pill" asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Context.Request.Path"><i class="bi bi-heart"></i> Save</a>
+                            }
+                        </div>
                         <div class="text-muted">@Model.Title</div>
+                        @if (Model.AcceptingInstant && Model.Services.Any(x => x.AllowInstant && x.AllowOnline))
+                        {
+                            <span class="badge text-bg-success mt-1"><i class="bi bi-lightning-charge-fill"></i> Available now for instant sessions</span>
+                        }
                         <div class="d-flex flex-wrap gap-2 mt-1 small">
                             @if (reviewCount > 0)
                             {
                                 <span><partial name="_Stars" model="rating" /> <b>@rating.ToString("0.0")</b> (@reviewCount reviews)</span>
                             }
-                            <span class="chip chip-brand"><i class="bi @(Model.Category?.Icon)"></i> @(Model.Category?.Name)</span>
+                            <span class="chip chip-brand"><i class="bi @(Model.Category?.Icon)"></i> @Model.SpecialtyName</span>
                             <span class="chip"><i class="bi bi-award"></i> @Model.YearsExperience years</span>
                             <span class="chip"><i class="bi bi-check2-circle"></i> @ViewBag.Sessions sessions</span>
+                            <span class="chip"><i class="bi bi-heart-fill text-danger"></i> <span class="js-fav-count" data-fav-count="@Model.Id">@favCount</span> saved</span>
                         </div>
                     </div>
                 </div>
@@ -56,18 +75,37 @@
                             <div class="d-flex flex-wrap gap-1 mt-1">
                                 <span class="chip"><i class="bi bi-clock"></i> @s.DurationMinutes min</span>
                                 @if (s.AllowOnline) { <span class="chip"><i class="bi bi-camera-video"></i> Online</span> }
-                                @if (s.AllowInPerson) { <span class="chip"><i class="bi bi-geo-alt"></i> In-person</span> }
+                                @if (s.AllowInPerson && s.Schedulable) { <span class="chip"><i class="bi bi-geo-alt"></i> In-person</span> }
+                                @if (s.AllowInstant && s.AllowOnline) { <span class="chip"><i class="bi bi-lightning-charge text-warning"></i> Pay &amp; Consult Now</span> }
                             </div>
                         </div>
+                        @{ bool instantNow = s.AllowInstant && s.AllowOnline && Model.AcceptingInstant; }
                         <div class="text-md-end text-nowrap">
                             <div class="fw-bold fs-5">@Helper.Money(s.Fee)</div>
                             @if (isClient)
                             {
-                                <a asp-controller="Booking" asp-action="Book" asp-route-id="@s.Id" class="btn btn-primary btn-sm mt-1"><i class="bi bi-calendar-plus"></i> Book</a>
+                                <div class="d-flex flex-wrap gap-1 justify-content-md-end mt-1">
+                                    @if (s.Schedulable)
+                                    {
+                                        <a asp-controller="Booking" asp-action="Book" asp-route-id="@s.Id" class="btn btn-primary btn-sm"><i class="bi bi-calendar-plus"></i> Book</a>
+                                    }
+                                    @if (instantNow)
+                                    {
+                                        <form asp-controller="Booking" asp-action="Instant" method="post"
+                                              data-confirm="Pay @Helper.Money(s.Fee) and start a @s.DurationMinutes-minute online session with @Model.Name right now?">
+                                            <input type="hidden" name="id" value="@s.Id" />
+                                            <button class="btn btn-success btn-sm"><i class="bi bi-lightning-charge-fill"></i> Pay &amp; Consult Now</button>
+                                        </form>
+                                    }
+                                    else if (!s.Schedulable)
+                                    {
+                                        <span class="small text-muted text-wrap" style="max-width:180px">Instant session only · @Model.Name.Split(' ')[0] is not available right now</span>
+                                    }
+                                </div>
                             }
                             else if (anon)
                             {
-                                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Book", "Booking", new { id = s.Id })" class="btn btn-primary btn-sm mt-1">Login to Book</a>
+                                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Context.Request.Path" class="btn btn-primary btn-sm mt-1">Login to Book</a>
                             }
                         </div>
                     </div>
@@ -194,4 +232,14 @@
             })();
         </script>
     }
+}
+
+@* Phones: sticky "Book" bar so clients don't have to scroll to find the services *@
+@if ((isClient || anon) && Model.Services.Count > 0)
+{
+    <div class="d-lg-none" style="height:84px"></div>
+    <div class="mobile-cta d-lg-none">
+        <div class="lh-sm"><small class="text-muted">From</small><div class="fw-bold fs-5">@Helper.Money(Model.Services.Min(s => s.Fee))</div></div>
+        <a href="#services" class="btn btn-primary px-4"><i class="bi bi-calendar-plus"></i> Book a Session</a>
+    </div>
 }

@@ -1,0 +1,154 @@
+---
+config:
+  theme: base
+  er:
+    layoutDirection: TB
+    entityPadding: 18
+    fontSize: 15
+  themeVariables:
+    fontFamily: "Carlito, Liberation Sans, DejaVu Sans, Arial, sans-serif"
+    fontSize: "15px"
+    primaryColor: "#ccfbf1"
+    primaryBorderColor: "#0f766e"
+    primaryTextColor: "#0f172a"
+    lineColor: "#475569"
+    attributeBackgroundColorOdd: "#ffffff"
+    attributeBackgroundColorEven: "#f0fdfa"
+---
+erDiagram
+    Users {
+        int Id PK
+        nvarchar(100) Email UK
+        nvarchar(100) Hash
+        nvarchar(100) Name
+        nvarchar(15) Phone
+        nvarchar(100) PhotoURL
+        bit IsActive
+        bit EmailVerified
+        int FailedLoginCount
+        datetime2 LockoutEnd
+        nvarchar(10) Theme
+        datetime2 CreatedAt
+        nvarchar(13) Discriminator "Admin / Client / Consultant"
+        nvarchar(100) Title "Consultant only"
+        nvarchar(1000) Bio "Consultant only"
+        nvarchar(200) Qualification "Consultant only"
+        int YearsExperience "Consultant only"
+        int CategoryId FK "Consultant only"
+        nvarchar(200) OfficeAddress "Consultant only"
+        float Latitude "Consultant only"
+        float Longitude "Consultant only"
+        bit IsApproved "Consultant only"
+    }
+    Categories {
+        int Id PK
+        nvarchar(50) Name UK
+        nvarchar(300) Description
+        nvarchar(50) Icon
+        bit IsActive
+    }
+    Services {
+        int Id PK
+        int ConsultantId FK
+        nvarchar(100) Name
+        nvarchar(500) Description
+        int DurationMinutes
+        decimal(8-2) Fee
+        bit AllowOnline
+        bit AllowInPerson
+        bit IsActive
+    }
+    Availabilities {
+        int Id PK
+        int ConsultantId FK
+        int Day
+        time StartTime
+        time EndTime
+    }
+    TimeOffs {
+        int Id PK
+        int ConsultantId FK
+        date Date
+        nvarchar(200) Reason
+    }
+    CertificatePhotos {
+        int Id PK
+        int ConsultantId FK
+        nvarchar(100) PhotoURL
+        nvarchar(100) Caption
+        datetime2 UploadedAt
+    }
+    Appointments {
+        int Id PK
+        int ClientId FK
+        int ConsultantId FK
+        int ServiceId FK
+        date Date
+        time StartTime
+        time EndTime
+        int Mode
+        nvarchar(500) Concern
+        int Status
+        decimal(8-2) Fee
+        datetime2 CreatedAt
+        nvarchar(300) CancelReason
+        nvarchar(2000) SessionNotes
+        nvarchar(200) MeetingLink
+        nvarchar(32) CheckInCode
+        datetime2 CheckedInAt
+        int RescheduleCount
+    }
+    Payments {
+        int AppointmentId PK,FK
+        decimal(8-2) Amount
+        nvarchar(20) Method
+        nvarchar(30) ReferenceNo
+        nvarchar(4) CardLast4
+        int Status
+        datetime2 PaidAt
+        datetime2 RefundedAt
+        nvarchar(100) StripePaymentIntentId
+    }
+    Reviews {
+        int AppointmentId PK,FK
+        int Rating
+        nvarchar(500) Comment
+        nvarchar(500) Reply
+        datetime2 CreatedAt
+    }
+    ChatMessages {
+        int Id PK
+        int AppointmentId FK
+        int SenderId FK
+        nvarchar(1000) Content
+        datetime2 SentAt
+    }
+    Notifications {
+        int Id PK
+        int UserId FK
+        nvarchar(300) Message
+        nvarchar(200) Url
+        bit IsRead
+        datetime2 CreatedAt
+    }
+    UserTokens {
+        nvarchar(32) Id PK
+        int UserId FK
+        nvarchar(10) Purpose
+        datetime2 Expiry
+    }
+
+    Categories |o--o{ Users : "CategoryId (specialty)"
+    Users ||--o{ Services : "offers (ConsultantId)"
+    Users ||--o{ Availabilities : "works (ConsultantId)"
+    Users ||--o{ TimeOffs : "blocks (ConsultantId)"
+    Users ||--o{ CertificatePhotos : "uploads (ConsultantId)"
+    Users ||--o{ Appointments : "books (ClientId)"
+    Users ||--o{ Appointments : "attends (ConsultantId)"
+    Services ||--o{ Appointments : "booked as (ServiceId)"
+    Appointments ||--o| Payments : "paid by"
+    Appointments ||--o| Reviews : "rated by"
+    Appointments ||--o{ ChatMessages : "has"
+    Users ||--o{ ChatMessages : "sends (SenderId)"
+    Users ||--o{ Notifications : "receives"
+    Users ||--o{ UserTokens : "owns"

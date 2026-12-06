@@ -4,25 +4,61 @@
     var list = (List<TimeOff>)ViewBag.List;
 }
 <h2 class="page-title mb-0">Time Off</h2>
-<p class="text-muted">Block specific dates (leave, public holidays). Clients cannot book you on these days.</p>
+<p class="text-muted">Block a whole day (leave, public holidays) or just a few hours on a day. Clients cannot book you during this time.</p>
 <div class="row g-4">
     <div class="col-lg-5">
-        <form asp-action="TimeOff" method="post" class="card-soft p-4" novalidate>
-            <h6 class="fw-bold mb-3">Add a day off</h6>
+        <form asp-action="TimeOff" method="post" class="card-soft p-4" novalidate id="timeOffForm">
+            <h6 class="fw-bold mb-3">Add time off</h6>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
             <div class="mb-3">
                 <label asp-for="Date" class="form-label"></label>
                 <input asp-for="Date" type="date" class="form-control" min="@DateTime.Today.ToString("yyyy-MM-dd")" value="@(Model.Date?.ToString("yyyy-MM-dd"))" />
                 <span asp-validation-for="Date" class="text-danger"></span>
             </div>
             <div class="mb-3">
+                <label class="form-label d-block">Block</label>
+                <div class="btn-group w-100" role="group">
+                    <input type="radio" class="btn-check" name="WholeDay" id="wholeDayYes" value="true" @(Model.WholeDay ? "checked" : "") />
+                    <label class="btn btn-outline-primary" for="wholeDayYes"><i class="bi bi-calendar-x"></i> Whole day</label>
+                    <input type="radio" class="btn-check" name="WholeDay" id="wholeDayNo" value="false" @(!Model.WholeDay ? "checked" : "") />
+                    <label class="btn btn-outline-primary" for="wholeDayNo"><i class="bi bi-clock"></i> Time range</label>
+                </div>
+            </div>
+            <div class="row g-2 mb-3" id="rangeBox">
+                <div class="col-6">
+                    <label asp-for="StartTime" class="form-label"></label>
+                    <input asp-for="StartTime" type="time" step="900" class="form-control" value="@(Model.StartTime?.ToString("HH:mm"))" />
+                    <span asp-validation-for="StartTime" class="text-danger"></span>
+                </div>
+                <div class="col-6">
+                    <label asp-for="EndTime" class="form-label"></label>
+                    <input asp-for="EndTime" type="time" step="900" class="form-control" value="@(Model.EndTime?.ToString("HH:mm"))" />
+                    <span asp-validation-for="EndTime" class="text-danger"></span>
+                </div>
+                <div class="col-12 small text-muted"><i class="bi bi-info-circle"></i> Existing bookings inside the range are <b>not</b> cancelled; you will be shown a list of them.</div>
+            </div>
+            <div class="mb-3">
                 <label asp-for="Reason" class="form-label">Reason <span class="text-muted small">(optional)</span></label>
-                <input asp-for="Reason" class="form-control" placeholder="e.g. Annual leave" />
+                <input asp-for="Reason" class="form-control" placeholder="e.g. Annual leave, doctor's appointment" />
                 <span asp-validation-for="Reason" class="text-danger"></span>
             </div>
-            <button class="btn btn-primary"><i class="bi bi-calendar-x"></i> Block Date</button>
+            <button class="btn btn-primary"><i class="bi bi-calendar-x"></i> Block Time</button>
         </form>
     </div>
     <div class="col-lg-7">
+        @if (TempData["AffectedIds"] is string ids && ids.Length > 0)
+        {
+            <div class="card-soft p-3 mb-3 border border-warning">
+                <h6 class="fw-bold text-warning-emphasis mb-2"><i class="bi bi-exclamation-triangle"></i> Bookings inside your new time off</h6>
+                <p class="small mb-2">These bookings were <b>not</b> cancelled. Open each one to contact the client, reject it (full refund) or keep it.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var id in ids.Split(','))
+                    {
+                        <a asp-controller="Appointment" asp-action="Details" asp-route-id="@id" class="btn btn-sm btn-outline-warning">EXL-@(int.Parse(id).ToString("D5"))</a>
+                    }
+                </div>
+            </div>
+        }
         <div class="card-soft p-4">
             <h6 class="fw-bold mb-3">Upcoming time off</h6>
             @if (list.Count == 0)
@@ -37,8 +73,19 @@
                             <div class="small text-uppercase text-muted">@t.Date.ToString("MMM")</div>
                             <div class="fs-4 fw-bold lh-1">@t.Date.Day</div>
                         </div>
-                        <div class="flex-grow-1"><b>@t.Date.ToString("dddd")</b><div class="small text-muted">@(t.Reason ?? "No reason given")</div></div>
-                        <form asp-action="DeleteTimeOff" method="post" data-confirm="Remove this day off?">
+                        <div class="flex-grow-1">
+                            <b>@t.Date.ToString("dddd")</b>
+                            @if (t.IsWholeDay)
+                            {
+                                <span class="badge text-bg-secondary ms-1">Whole day</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-info ms-1">@t.StartTime!.Value.Time12() - @t.EndTime!.Value.Time12()</span>
+                            }
+                            <div class="small text-muted">@(t.Reason ?? "No reason given")</div>
+                        </div>
+                        <form asp-action="DeleteTimeOff" method="post" data-confirm="Remove this time off?">
                             <input type="hidden" name="id" value="@t.Id" />
                             <button class="btn btn-sm btn-light text-danger"><i class="bi bi-trash"></i></button>
                         </form>
@@ -50,4 +97,13 @@
 </div>
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Show the From / To boxes only for "Time range"
+        (function () {
+            const box = document.getElementById('rangeBox');
+            const sync = () => box.classList.toggle('d-none', document.getElementById('wholeDayYes').checked);
+            document.querySelectorAll('input[name=WholeDay]').forEach(r => r.addEventListener('change', sync));
+            sync();
+        })();
+    </script>
 }

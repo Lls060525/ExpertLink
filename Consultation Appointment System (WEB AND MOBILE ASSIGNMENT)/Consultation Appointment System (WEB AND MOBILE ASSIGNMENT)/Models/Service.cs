@@ -18,6 +18,11 @@ public class Service
     [MaxLength(500)]
     public string? Description { get; set; }
 
+    // Normal services: 60 - 240 minutes. "Pay & Consult Now" (instant) services may be as short as 15 minutes.
+    public const int MinMinutes = 60;
+    public const int MinInstantMinutes = 15;
+    public const int MaxMinutes = 240;
+
     [Range(15, 240)]
     public int DurationMinutes { get; set; } = 60;
 
@@ -28,6 +33,13 @@ public class Service
     public bool AllowInPerson { get; set; } = true;
 
     public bool IsActive { get; set; } = true;
+
+    // Offered as "Pay & Consult Now": client pays and starts an online session immediately
+    public bool AllowInstant { get; set; }
+
+    // Can it be booked as a normal scheduled session? (instant-only services shorter than 1 hour cannot)
+    [NotMapped]
+    public bool Schedulable => DurationMinutes >= MinMinutes;
 
     public List<Appointment> Appointments { get; set; } = [];
 }

@@ -32,6 +32,8 @@
             <option value="active" selected="@(ViewBag.Status == "active")">Active</option>
             <option value="inactive" selected="@(ViewBag.Status == "inactive")">Inactive</option>
             <option value="pending" selected="@(ViewBag.Status == "pending")">Pending approval</option>
+            <option value="photo" selected="@(ViewBag.Status == "photo")">Photo to verify</option>
+            <option value="flagged" selected="@(ViewBag.Status == "flagged")">Flagged (no-shows)</option>
             <option value="unverified" selected="@(ViewBag.Status == "unverified")">Email not verified</option>
             <option value="locked" selected="@(ViewBag.Status == "locked")">Temporarily locked</option>
         </select>

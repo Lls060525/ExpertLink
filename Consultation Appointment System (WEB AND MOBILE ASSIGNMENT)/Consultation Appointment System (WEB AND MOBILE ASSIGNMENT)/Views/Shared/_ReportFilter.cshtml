@@ -1,0 +1,54 @@
+@* Date-range filter + PDF buttons, shared by Admin/Report and Consultant/Report *@
+@model ReportData
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var fromStr = Model.From.ToString("yyyy-MM-dd");
+    var toStr = Model.To.ToString("yyyy-MM-dd");
+    var today = DateTime.Today;
+    var monthStart = new DateTime(today.Year, today.Month, 1);
+    var presets = new[]
+    {
+        ("This month", monthStart, monthStart.AddMonths(1).AddDays(-1)),
+        ("Last month", monthStart.AddMonths(-1), monthStart.AddDays(-1)),
+        ("Last 3 months", monthStart.AddMonths(-2), monthStart.AddMonths(1).AddDays(-1)),
+        ("Last 6 months", monthStart.AddMonths(-5), monthStart.AddMonths(1).AddDays(-1)),
+        ("This year", new DateTime(today.Year, 1, 1), new DateTime(today.Year, 12, 31)),
+    };
+}
+<form method="get" asp-controller="@controller" asp-action="Report" class="card-soft p-3 mb-3 no-print" id="reportForm">
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1" for="from">From</label>
+            <input type="date" name="from" id="from" value="@fromStr" class="form-control" required data-range="from" />
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1" for="to">To</label>
+            <input type="date" name="to" id="to" value="@toStr" class="form-control" required data-range="to" data-range-max-days="366" />
+        </div>
+        <div class="col-md-2 d-grid">
+            <button class="btn btn-primary"><i class="bi bi-arrow-repeat"></i> Update</button>
+        </div>
+        <div class="col-md-4 d-flex gap-2 justify-content-md-end">
+            <a class="btn btn-outline-primary flex-fill flex-md-grow-0" target="_blank"
+               asp-controller="@controller" asp-action="ReportPdf" asp-route-from="@fromStr" asp-route-to="@toStr">
+                <i class="bi bi-file-earmark-pdf"></i> View PDF
+            </a>
+            <a class="btn btn-primary flex-fill flex-md-grow-0"
+               asp-controller="@controller" asp-action="ReportPdf" asp-route-from="@fromStr" asp-route-to="@toStr" asp-route-download="true">
+                <i class="bi bi-download"></i> Download PDF
+            </a>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-1 mt-2">
+        @foreach (var (label, f, t) in presets)
+        {
+            <a class="btn btn-sm @(Model.From.ToString("yyyy-MM-dd") == f.ToString("yyyy-MM-dd") && Model.To.ToString("yyyy-MM-dd") == t.ToString("yyyy-MM-dd") ? "btn-primary" : "btn-light border")"
+               asp-controller="@controller" asp-action="Report" asp-route-from="@f.ToString("yyyy-MM-dd")" asp-route-to="@t.ToString("yyyy-MM-dd")">@label</a>
+        }
+    </div>
+    @if (ViewBag.RangeError is string err)
+    {
+        <div class="alert alert-warning py-2 small mt-2 mb-0"><i class="bi bi-exclamation-triangle"></i> @err</div>
+    }
+</form>
+@* From / To check is done by the shared date-range validation in site.js (data-range attributes) *@

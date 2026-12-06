@@ -101,7 +101,11 @@ Roles      : Admin, Consultant, Client
      - [*] E-mail verification with token link (24 h expiry)
      - [*] Password reset with token link (30 min expiry)
      - [*] Webcam photo capture + photo editor (zoom, pan, rotate, flip, B&W, crop)
+     - [*] Face detection on profile photos (face-api.js): required for consultants,
+           warning for clients (one face, big enough, centred, not cut off)
      - [*] User preference: light / dark theme (saved to DB + cookie)
+     - [*] Audit log (admin): logins, failed/blocked logins, account changes, bookings,
+           payments, cancellations, reports; search, filter, paging, CSV export
    User Maintenance (Admin)
      - List users with AJAX search / filter / sort / paging
      - View user, activate / deactivate, unlock, create admin / client account
@@ -122,6 +126,23 @@ Roles      : Admin, Consultant, Client
    Consultant Directory (Public / Client)
      - Browse and view consultant profile, services, reviews, weekly hours
      - [*] AJAX search, filter (specialty, mode, max fee), sort and paging
+     - [*] Map view: toggle List / Map; Leaflet + OpenStreetMap pins (consultant
+           photo) for in-person consultants matching the same filters, popup card
+           with rating, fee, address and "View & Book", "Near me" (geolocation)
+   Favourite Consultants (Client)
+     - Save / unsave consultants with a heart button (AJAX) on every consultant
+       card and profile; "My Favourites" page with sort, saved time,
+       "had a session before" badge; saved count shown on the profile
+   Mobile App (PWA)
+     - [*] Installable Progressive Web App: web app manifest, app icons
+           (incl. maskable), standalone full-screen mode, home-screen shortcuts
+     - [*] Service worker: caches CSS / JS / fonts for fast loading, offline
+           page when there is no connection (personal pages are never cached),
+           install banner (Android / desktop) and Add-to-Home-Screen guide (iPhone),
+           online / offline notifications
+     - [*] Mobile-first app layout: role-based bottom tab bar (badge for unread
+           alerts), slide-in drawer menu, bottom-sheet dialogs, swipeable
+           consultant cards, sticky "Book a Session" bar, 44px touch targets
 
  MEMBER C - Scheduling & Booking
    Availability Maintenance (Consultant)
@@ -137,7 +158,16 @@ Roles      : Admin, Consultant, Client
      - [*] Auto-cancel unpaid bookings after 30 minutes (slot released)
    Appointment History (Client)
      - Tabs: upcoming / awaiting confirmation / past / cancelled, search, paging
-     - [*] QR code e-ticket (generate) and "Add to Calendar" (.ics file)
+     - [*] QR code e-ticket (generate)
+     - [*] "Add to Calendar": server-generated .ics file (1-hour alarm, updated on
+           reschedule) or Google Calendar link, for client and consultant
+     - [*] Automatic e-mail reminders to clients 24 hours and 1 hour before a
+           confirmed session (background service, runs every minute, logged
+           in the audit log as "System")
+   Summary Report Module (Admin & Consultant)
+     - [*] PDF summary reports generated on the server with QuestPDF:
+           Admin business report and consultant performance report,
+           date-range filter with presets, on-screen preview, view / download PDF
 
  MEMBER D - Appointment Processing, Payment, Reviews & Reports
    Appointment Processing (Consultant)
@@ -145,12 +175,19 @@ Roles      : Admin, Consultant, Client
        mark completed with session notes, mark no-show
      - [*] QR code check-in by scanning the client's e-ticket with the webcam
    Payment (Client)
-     - Checkout with Card / FPX / E-Wallet (simulated gateway), refunds
-     - [*] 3rd-party payment API: Stripe Checkout (test mode), payment verified
-           with the Stripe API, automatic Stripe refunds
-     - [*] Card validation: Luhn checksum + expiry (custom attribute, client + server),
-           live card preview and formatting
+     - Checkout and refunds through Stripe (the only payment method)
+     - [*] 3rd-party payment API: Stripe Checkout (test mode, card 4242 4242 4242 4242),
+           payment verified with the Stripe API, automatic Stripe refunds
      - [*] E-receipt (printable / save as PDF + e-mailed HTML receipt)
+   Voucher Maintenance (Admin) + Redemption (Client)
+     - Create / edit / activate / delete promo codes: % or fixed RM discount,
+       max discount cap, minimum spend, start / end date, total usage limit,
+       uses per client; status (active / scheduled / expired / fully redeemed)
+     - [*] "Available vouchers" list on the payment page: ticket cards showing
+           saving, minimum spend, expiry and remaining uses; one-tap Apply
+           (AJAX, re-checked on the server), manual code entry, discount
+           charged through Stripe and shown on the receipt; refund returns the use
+     - Demo codes: WELCOME10, SAVE20, MERDEKA25 (NEWYEAR15 = scheduled, OLDPROMO = expired)
    Reviews
      - Client rates completed sessions (1-5 stars), consultant replies,
        admin moderation (delete)
@@ -187,10 +224,11 @@ Roles      : Admin, Consultant, Client
  6. LIBRARIES
 -------------------------------------------------------------------------------
  NuGet : Microsoft.EntityFrameworkCore.SqlServer, Microsoft.EntityFrameworkCore.Tools,
-         SixLabors.ImageSharp (photo resize), Stripe.net (Stripe payment API)
+         SixLabors.ImageSharp (photo resize), Stripe.net (Stripe payment API),
+         QuestPDF (PDF reports, Community licence)
  Local : Bootstrap 5.3, jQuery, jQuery Validation + Unobtrusive (project template)
  CDN   : Bootstrap Icons, Google Fonts, SignalR JS client, Chart.js, Leaflet,
-         qrcodejs, html5-qrcode
+         qrcodejs, html5-qrcode, face-api.js (@vladmandic, TinyFaceDetector)
  Self-written (no library): captcha, photo editor, paging, slot calendar,
          custom validation attributes + client adapters, CSV import parser,
          .ics export, notification sound (Web Audio API)

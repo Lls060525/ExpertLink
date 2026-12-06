@@ -18,7 +18,7 @@
         @foreach (var n in Model)
         {
             <a asp-action="Open" asp-route-id="@n.Id" class="notif-item d-flex justify-content-between gap-3 @(n.IsRead ? "" : "unread")">
-                <span>@n.Message</span>
+                <span>@Html.Raw(Helper.NotifHtml(n.Message))</span>
                 <small class="text-muted text-nowrap">@NotificationController.Ago(n.CreatedAt)</small>
             </a>
         }

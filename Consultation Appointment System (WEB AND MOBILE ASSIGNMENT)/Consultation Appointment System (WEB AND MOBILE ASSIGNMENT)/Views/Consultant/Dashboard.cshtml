@@ -4,6 +4,8 @@
     var today = (List<Appointment>)ViewBag.Today;
     var pending = (List<Appointment>)ViewBag.PendingList;
     bool needsProfile = ViewBag.NeedsProfile, needsServices = ViewBag.NeedsServices, needsAvailability = ViewBag.NeedsAvailability;
+    bool hasInstant = ViewBag.HasInstantService;
+    var instantNow = (List<Appointment>)ViewBag.InstantNow;
 }
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
@@ -12,13 +14,70 @@
     </div>
     <div class="d-flex gap-2">
         <a asp-controller="Appointment" asp-action="Scanner" class="btn btn-primary"><i class="bi bi-qr-code-scan"></i> Scan Check-In</a>
+        <a asp-action="Report" class="btn btn-outline-primary"><i class="bi bi-file-earmark-pdf"></i> My Report</a>
         <a asp-controller="Consultants" asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-primary @(Model.IsApproved ? "" : "disabled")"><i class="bi bi-eye"></i> Public Profile</a>
     </div>
 </div>
 
 @if (!Model.IsApproved)
 {
-    <div class="alert alert-warning"><i class="bi bi-hourglass-split"></i> <b>Your profile is pending admin approval.</b> Complete your profile, services and availability in the meantime - clients will be able to find you once approved.</div>
+    <div class="alert alert-warning"><i class="bi bi-hourglass-split"></i> <b>Your profile is pending admin approval.</b> Complete your profile, services and availability in the meantime - clients will be able to find you once approved.
+        @if (Model.PhotoStatus == PhotoStatus.Rejected)
+        {
+            <div class="mt-1"><b>Your profile photo was rejected:</b> @Model.PhotoRejectReason <a asp-action="Profile">Upload a new photo</a>.</div>
+        }
+        else if (Model.PhotoStatus == PhotoStatus.Pending)
+        {
+            <div class="mt-1 small">The admin also has to verify that your profile photo clearly shows your face.</div>
+        }
+    </div>
+}
+@if (Model.NoShowStrikes > 0)
+{
+    <div class="alert @(Model.NoShowStrikes >= ConductService.WarnAt ? "alert-danger" : "alert-warning")">
+        <i class="bi bi-exclamation-octagon"></i> <b>@Model.NoShowStrikes no-show strike(s).</b>
+        You did not join @(Model.NoShowStrikes == 1 ? "an online session" : "online sessions") and the client(s) were refunded.
+        @(Model.FlaggedForReview ? "Your account has been flagged for admin review." : $"At {ConductService.FlagAt} strikes your account is flagged for admin review.")
+    </div>
+}
+
+@* ---------------- Pay & Consult Now: on/off switch + clients waiting right now *@
+<div class="card-soft p-3 mb-4 d-flex flex-wrap align-items-center gap-3 @(Model.AcceptingInstant ? "border border-success" : "")">
+    <div class="fs-3 @(Model.AcceptingInstant ? "text-success" : "text-muted")"><i class="bi bi-lightning-charge-fill"></i></div>
+    <div class="flex-grow-1">
+        <b>Take instant sessions</b> <span class="badge @(Model.AcceptingInstant ? "text-bg-success" : "text-bg-secondary")">@(Model.AcceptingInstant ? "ON" : "OFF")</span>
+        <div class="small text-muted">
+            @if (!hasInstant)
+            {
+                <span>Turn on <b>Pay &amp; Consult Now</b> for an online service (Services &gt; Edit) to accept clients who want to talk right away.</span>
+            }
+            else if (Model.AcceptingInstant)
+            {
+                <span>Clients can pay and start an online session with you now. Switch off when you step away - if you do not join a paid instant session within @AppointmentController.InstantGraceMinutes minutes the client is refunded and you get a no-show strike.</span>
+            }
+            else
+            {
+                <span>Switch on when you are free, so clients see a <b>Pay &amp; Consult Now</b> button on your public profile.</span>
+            }
+        </div>
+    </div>
+    <form asp-action="ToggleInstant" method="post">
+        <input type="hidden" name="on" value="@(Model.AcceptingInstant ? "false" : "true")" />
+        <button class="btn @(Model.AcceptingInstant ? "btn-outline-danger" : "btn-success")" @(hasInstant || Model.AcceptingInstant ? "" : "disabled")>
+            <i class="bi @(Model.AcceptingInstant ? "bi-pause-circle" : "bi-play-circle")"></i> @(Model.AcceptingInstant ? "Stop taking instant sessions" : "Start taking instant sessions")
+        </button>
+    </form>
+</div>
+@if (instantNow.Count > 0)
+{
+    <div class="alert alert-success d-flex flex-wrap align-items-center gap-2">
+        <i class="bi bi-bell-fill fs-4"></i>
+        <div class="flex-grow-1"><b>@instantNow.Count client(s) paid for an instant session and are waiting for you.</b></div>
+        @foreach (var a in instantNow)
+        {
+            <a asp-controller="Appointment" asp-action="Details" asp-route-id="@a.Id" class="btn btn-sm btn-success"><i class="bi bi-camera-video"></i> @a.Reference · @a.Client.Name</a>
+        }
+    </div>
 }
 @if (needsProfile || needsServices || needsAvailability)
 {

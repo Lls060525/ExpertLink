@@ -66,4 +66,55 @@ public class MapController(IHttpClientFactory http, IWebHostEnvironment en, ILog
             return StatusCode(502);
         }
     }
+
+    // GET /map/reverse?lat=..&lon=..   (coordinates -> address, Malaysia only)
+    // Called by the consultant profile map when the pin is placed / dragged.
+    // Returns { ok, address } or { ok: false, message }.
+    public const int AddressMaxLength = 200;   // = Consultant.OfficeAddress [MaxLength]
+
+    [HttpGet("map/reverse")]
+    public async Task<IActionResult> Reverse(double? lat, double? lon)
+    {
+        if (lat == null || lon == null || double.IsNaN(lat.Value) || double.IsNaN(lon.Value))
+            return BadRequest(new { ok = false, message = "Missing coordinates." });
+        // Rough bounding box of Malaysia (Peninsular + Sabah/Sarawak), checked before calling Nominatim
+        if (lat < 0.8 || lat > 7.5 || lon < 99.5 || lon > 119.5)
+            return Json(new { ok = false, message = "Please choose a location in Malaysia." });
+
+        try
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var url = $"https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=en" +
+                      $"&lat={lat.Value.ToString("F6", inv)}&lon={lon.Value.ToString("F6", inv)}";
+            var json = await http.CreateClient("osm").GetStringAsync(url);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            if (root.TryGetProperty("error", out _))
+                return Json(new { ok = false, message = "No address was found at this point. Please type the address." });
+
+            var country = root.TryGetProperty("address", out var a) && a.TryGetProperty("country_code", out var cc) ? cc.GetString() : null;
+            if (!string.Equals(country, "my", StringComparison.OrdinalIgnoreCase))
+                return Json(new { ok = false, message = "Please choose a location in Malaysia." });
+
+            var address = root.TryGetProperty("display_name", out var dn) ? dn.GetString() : null;
+            if (string.IsNullOrWhiteSpace(address))
+                return Json(new { ok = false, message = "No address was found at this point. Please type the address." });
+
+            // Drop the trailing ", Malaysia" (all addresses are in Malaysia) and cap the length
+            address = System.Text.RegularExpressions.Regex.Replace(address.Trim(), @",\s*Malaysia$", "");
+            if (address.Length > AddressMaxLength)
+            {
+                var cut = address[..AddressMaxLength];
+                var comma = cut.LastIndexOf(',');
+                address = comma > AddressMaxLength / 2 ? cut[..comma] : cut.TrimEnd();
+            }
+            return Json(new { ok = true, address });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            log.LogWarning(ex, "Nominatim reverse geocoding failed");
+            return StatusCode(502, new { ok = false, message = "Address lookup is unavailable right now. Please type the address." });
+        }
+    }
 }

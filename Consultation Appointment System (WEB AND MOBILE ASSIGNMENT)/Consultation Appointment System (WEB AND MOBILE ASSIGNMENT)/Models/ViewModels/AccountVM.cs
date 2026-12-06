@@ -47,6 +47,10 @@ public class RegisterVM
     [MaxFileSize(2)]
     public IFormFile? Photo { get; set; }
 
+    // Name of a photo already uploaded in an earlier attempt that failed validation
+    // (kept in wwwroot/uploads/temp so the user does not have to pick it again)
+    public string? PhotoTemp { get; set; }
+
     [Required(ErrorMessage = "Please enter the captcha code.")]
     public string Captcha { get; set; } = "";
 
@@ -60,14 +64,20 @@ public class ConsultantRegisterVM : RegisterVM
     [Required(ErrorMessage = "Please select your specialty."), Display(Name = "Specialty")]
     public int? CategoryId { get; set; }
 
+    // Typed by the consultant when the "Others" specialty is selected (checked in the controller)
+    [MaxLength(50), Display(Name = "Your Specialty")]
+    [RegularExpression(@"^[A-Za-z0-9][A-Za-z0-9 &,.'()\-\/]*$", ErrorMessage = "Specialty may only contain letters, digits, spaces and & , . ' ( ) - /")]
+    public string? CustomSpecialty { get; set; }
+
     [Required, MaxLength(100), Display(Name = "Professional Title")]
     public string Title { get; set; } = "";
 
     [Required, MaxLength(200)]
     public string Qualification { get; set; } = "";
 
-    [Range(0, 60), Display(Name = "Years of Experience")]
-    public int YearsExperience { get; set; }
+    [Required(ErrorMessage = "Please enter your years of experience.")]
+    [Range(1, 60, ErrorMessage = "Years of experience must be between 1 and 60."), Display(Name = "Years of Experience")]
+    public int? YearsExperience { get; set; }
 }
 
 public class ProfileVM

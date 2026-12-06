@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using ExpertLink.Data;
 using ExpertLink.Models;
+using ExpertLink.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,7 @@ namespace ExpertLink.Controllers;
 
 // CATEGORY (specialty) MAINTENANCE - CRUD, batch delete, batch import from CSV.
 [Authorize(Roles = "Admin")]
-public class CategoryController(AppDbContext db) : Controller
+public class CategoryController(AppDbContext db, AuditService audit) : Controller
 {
     public async Task<IActionResult> Index(string? search)
     {
@@ -37,8 +38,10 @@ public class CategoryController(AppDbContext db) : Controller
             ModelState.AddModelError("Name", "This category name already exists.");
         if (!ModelState.IsValid) return View(vm);
 
-        db.Categories.Add(new Category { Name = name, Description = vm.Description?.Trim(), Icon = vm.Icon, IsActive = vm.IsActive });
+        var cat = new Category { Name = name, Description = vm.Description?.Trim(), Icon = vm.Icon, IsActive = vm.IsActive };
+        db.Categories.Add(cat);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.CategoryCreated, "Category", cat.Id, name);
         TempData["Info"] = $"Category \"{name}\" created.";
         return RedirectToAction("Index");
     }
@@ -66,6 +69,7 @@ public class CategoryController(AppDbContext db) : Controller
         c.Icon = vm.Icon;
         c.IsActive = vm.IsActive;
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.CategoryUpdated, "Category", c.Id, $"{name} ({(c.IsActive ? "active" : "inactive")})");
         TempData["Info"] = $"Category \"{name}\" updated.";
         return RedirectToAction("Index");
     }
@@ -82,6 +86,7 @@ public class CategoryController(AppDbContext db) : Controller
         }
         db.Categories.Remove(c);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.CategoryDeleted, "Category", id, c.Name);
         TempData["Info"] = $"Category \"{c.Name}\" deleted.";
         return RedirectToAction("Index");
     }
@@ -102,6 +107,8 @@ public class CategoryController(AppDbContext db) : Controller
         await db.SaveChangesAsync();
 
         var skipped = list.Count - deletable.Count;
+        if (deletable.Count > 0)
+            await audit.LogAsync(AuditActions.CategoryBatchDeleted, "Category", null, string.Join(", ", deletable.Select(c => c.Name)));
         TempData["Info"] = $"{deletable.Count} category(ies) deleted." + (skipped > 0 ? $" {skipped} skipped because they are in use." : "");
         return RedirectToAction("Index");
     }
@@ -114,6 +121,8 @@ public class CategoryController(AppDbContext db) : Controller
         var list = await db.Categories.Where(c => idList.Contains(c.Id)).ToListAsync();
         list.ForEach(c => c.IsActive = active);
         await db.SaveChangesAsync();
+        await audit.LogAsync(AuditActions.CategoryBatchStatus, "Category", null,
+            $"{(active ? "Activated" : "Deactivated")}: {string.Join(", ", list.Select(c => c.Name))}");
         TempData["Info"] = $"{list.Count} category(ies) {(active ? "activated" : "deactivated")}.";
         return RedirectToAction("Index");
     }
@@ -157,6 +166,8 @@ public class CategoryController(AppDbContext db) : Controller
         }
         await db.SaveChangesAsync();
 
+        await audit.LogAsync(AuditActions.CategoryImported, "Category", null,
+            $"{added.Count} imported, {errors.Count} error(s)" + (added.Count > 0 ? ": " + string.Join(", ", added) : ""));
         TempData["Info"] = $"{added.Count} category(ies) imported.";
         if (errors.Count > 0) TempData["Error"] = string.Join(" | ", errors.Take(10)) + (errors.Count > 10 ? " ..." : "");
         return RedirectToAction("Index");

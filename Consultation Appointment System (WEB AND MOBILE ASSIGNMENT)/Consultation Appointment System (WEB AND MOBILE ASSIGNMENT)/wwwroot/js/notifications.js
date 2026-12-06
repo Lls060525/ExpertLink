@@ -5,19 +5,22 @@
     'use strict';
     const app = window.app;
     const list = document.getElementById('notifList');
-    const badge = document.getElementById('bellCount');
+    const badges = document.querySelectorAll('.js-bell-count');   // desktop bell + mobile top bar + bottom tab
 
     async function load() {
         try {
             const r = await fetch('/Notification/Latest', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
             if (!r.ok) return;
             const data = await r.json();
-            badge.textContent = data.unread > 9 ? '9+' : data.unread;
-            badge.classList.toggle('d-none', data.unread === 0);
+            badges.forEach(b => {
+                b.textContent = data.unread > 9 ? '9+' : data.unread;
+                b.classList.toggle('d-none', data.unread === 0);
+            });
+            if (!list) return;
             list.innerHTML = data.items.length === 0
                 ? '<div class="p-3 text-muted small">No notifications yet.</div>'
                 : data.items.map(n =>
-                    `<a class="notif-item ${n.isRead ? '' : 'unread'}" href="/Notification/Open/${n.id}">${app.esc(n.message)}
+                    `<a class="notif-item ${n.isRead ? '' : 'unread'}" href="/Notification/Open/${n.id}">${app.notifHtml(n.message)}
                        <div class="text-muted" style="font-size:.75rem">${app.esc(n.time)}</div></a>`).join('');
         } catch (e) { /* ignore */ }
     }

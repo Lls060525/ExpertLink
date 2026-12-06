@@ -1,23 +1,29 @@
 @{
-    ViewData["Title"] = "Book Trusted Consultants";
+    ViewData["Title"] = "Consultant Service System";
     ViewData["FullWidth"] = true;
-    var categories = (IEnumerable<dynamic>)ViewBag.Categories;
+    var categories = ((IEnumerable<dynamic>)ViewBag.Categories).ToList();
     var top = (List<ConsultantCardVM>)ViewBag.Top;
+    var reviews = (List<HomeController.HomeReviewVM>)ViewBag.Reviews;
     var stats = ViewBag.Stats;
+    var featured = top.FirstOrDefault();
 }
-<section class="hero">
-    <div class="container">
+
+@* ===================== HERO ===================== *@
+<section class="hero hero-modern">
+    <div class="hero-glow"></div>
+    <div class="container position-relative">
         <div class="row align-items-center g-5">
-            <div class="col-lg-7">
-                <span class="badge rounded-pill text-bg-light mb-3"><i class="bi bi-shield-check text-success"></i> Verified professionals only</span>
-                <h1>Expert advice, booked in minutes.</h1>
-                <p class="lead mb-4">Find lawyers, financial planners, career coaches, counsellors and more. Pick a time that suits you and meet online or in person.</p>
+            <div class="col-lg-6">
+                <span class="hero-eyebrow"><i class="bi bi-stars"></i> Consultant Service System</span>
+                <h1>Expert advice, <span class="hero-hl">one click</span> away.</h1>
+                <p class="lead mb-4">Find, book, pay and meet verified lawyers, financial planners, career coaches and counsellors &mdash; everything in one place.</p>
+
                 <form asp-controller="Consultants" asp-action="Index" method="get" class="hero-search d-flex flex-column flex-sm-row gap-2">
                     <div class="input-group">
                         <span class="input-group-text bg-white border-0"><i class="bi bi-search text-muted"></i></span>
-                        <input name="Search" class="form-control" placeholder="Try &quot;tax&quot;, &quot;resume&quot; or a name..." data-search />
+                        <input name="Search" class="form-control" placeholder="Try &quot;tax&quot;, &quot;resume&quot; or a name..." aria-label="Search consultants" data-search />
                     </div>
-                    <select name="CategoryId" class="form-select" style="max-width:220px">
+                    <select name="CategoryId" class="form-select hero-cat" aria-label="Specialty">
                         <option value="">All specialties</option>
                         @foreach (var c in categories)
                         {
@@ -26,48 +32,115 @@
                     </select>
                     <button class="btn btn-primary px-4">Search</button>
                 </form>
-                <div class="d-flex gap-5 mt-4">
+
+                <div class="hero-popular mt-3">
+                    <span class="opacity-75 small me-1">Popular:</span>
+                    @foreach (var c in categories.Take(4))
+                    {
+                        <a asp-controller="Consultants" asp-action="Index" asp-route-CategoryId="@c.Id">@c.Name</a>
+                    }
+                </div>
+
+                <div class="hero-stats mt-4">
                     <div><div class="hero-stat">@stats.Consultants</div><small class="opacity-75">Consultants</small></div>
-                    <div><div class="hero-stat">@stats.Sessions</div><small class="opacity-75">Sessions completed</small></div>
-                    <div><div class="hero-stat">@(((double)stats.Rating).ToString("0.0")) <i class="bi bi-star-fill text-warning fs-5"></i></div><small class="opacity-75">Average rating</small></div>
+                    <div><div class="hero-stat">@stats.Sessions</div><small class="opacity-75">Sessions done</small></div>
+                    <div><div class="hero-stat">@(((double)stats.Rating).ToString("0.0")) <i class="bi bi-star-fill text-warning"></i></div><small class="opacity-75">Avg. rating</small></div>
                 </div>
             </div>
-            <div class="col-lg-5 d-none d-lg-block">
-                <div class="card-soft p-4 text-body">
-                    <h6 class="fw-bold mb-3">How it works</h6>
-                    <div class="d-flex gap-3 mb-3"><span class="step-num">1</span><div><b>Find your expert</b><div class="small text-muted">Filter by specialty, fee and mode.</div></div></div>
-                    <div class="d-flex gap-3 mb-3"><span class="step-num">2</span><div><b>Pick a time slot</b><div class="small text-muted">Live availability from the consultant's calendar.</div></div></div>
-                    <div class="d-flex gap-3 mb-3"><span class="step-num">3</span><div><b>Pay securely</b><div class="small text-muted">Card, FPX or e-wallet. Instant e-receipt.</div></div></div>
-                    <div class="d-flex gap-3"><span class="step-num">4</span><div><b>Meet &amp; review</b><div class="small text-muted">QR check-in or video call, then rate your session.</div></div></div>
+
+            @* Visual: a real top-rated consultant as an app-style card, with floating feature chips *@
+            <div class="col-lg-6 d-none d-lg-block">
+                <div class="hero-visual">
+                    <div class="hv-ring"></div>
+                    @if (featured != null)
+                    {
+                        <div class="hv-card">
+                            <div class="d-flex align-items-center gap-3">
+                                <img src="@Helper.Avatar(featured.PhotoURL)" class="avatar" width="64" height="64" alt="" />
+                                <div class="min-w-0">
+                                    <div class="fw-bold text-truncate">@featured.Name</div>
+                                    <div class="small text-muted text-truncate">@(featured.Title ?? featured.Category)</div>
+                                    <div class="small"><i class="bi bi-star-fill text-warning"></i> <b>@featured.Rating.ToString("0.0")</b> <span class="text-muted">(@featured.ReviewCount reviews)</span></div>
+                                </div>
+                            </div>
+                            <div class="hv-slots">
+                                <div class="small fw-semibold mb-2">Available slots</div>
+                                <div class="d-flex gap-2 flex-wrap"><span>10:00 AM</span><span class="on">2:00 PM</span><span>4:00 PM</span></div>
+                            </div>
+                            <a asp-controller="Consultants" asp-action="Details" asp-route-id="@featured.Id" class="btn btn-primary w-100">
+                                <i class="bi bi-calendar-plus"></i> Book @(featured.MinFee != null ? "from " + Helper.Money(featured.MinFee.Value) : "now")
+                            </a>
+                        </div>
+                    }
+                    <div class="hv-float hv-f1"><span class="hv-ico bg-success"><i class="bi bi-check-lg"></i></span><div><b>Booking confirmed</b><small>QR e-ticket sent</small></div></div>
+                    <div class="hv-float hv-f2"><span class="hv-ico" style="background:#635bff"><i class="bi bi-shield-lock"></i></span><div><b>Secure payment</b><small>Powered by Stripe</small></div></div>
+                    <div class="hv-float hv-f3"><span class="hv-ico bg-warning"><i class="bi bi-camera-video"></i></span><div><b>Online or in person</b><small>Chat before you meet</small></div></div>
                 </div>
             </div>
         </div>
     </div>
 </section>
 
+@* ===================== TRUST STRIP ===================== *@
+<section class="trust-strip">
+    <div class="container d-flex flex-wrap justify-content-center gap-3 gap-md-5">
+        <span><i class="bi bi-patch-check-fill"></i> Verified professionals</span>
+        <span><i class="bi bi-lightning-charge-fill"></i> Live availability</span>
+        <span><i class="bi bi-credit-card-2-front-fill"></i> Secure Stripe payment</span>
+        <span><i class="bi bi-bell-fill"></i> Email reminders</span>
+        <span><i class="bi bi-phone-fill"></i> Install as an app</span>
+    </div>
+</section>
+
+@* ===================== SPECIALTIES ===================== *@
 <section class="container py-5">
-    <div class="d-flex justify-content-between align-items-end mb-3">
-        <div><h2 class="page-title mb-0">Browse by specialty</h2><p class="text-muted mb-0">Choose the kind of help you need.</p></div>
+    <div class="section-head">
+        <span class="section-kicker">Specialties</span>
+        <h2 class="page-title mb-1">Browse by specialty</h2>
+        <p class="text-muted mb-0">Choose the kind of help you need.</p>
     </div>
     <div class="row g-3">
         @foreach (var c in categories)
         {
-            <div class="col-sm-6 col-lg-3">
+            <div class="col-6 col-lg-3">
                 <a class="cat-tile" asp-controller="Consultants" asp-action="Index" asp-route-CategoryId="@c.Id">
                     <span class="icon-circle"><i class="bi @c.Icon"></i></span>
-                    <span><b>@c.Name</b><br /><small class="text-muted">@c.Count consultant(s)</small></span>
+                    <span class="min-w-0"><b>@c.Name</b><br /><small class="text-muted">@(c.Count == 0 ? "Coming soon" : c.Count + " consultant" + (c.Count == 1 ? "" : "s"))</small></span>
+                    <i class="bi bi-arrow-right cat-arrow d-none d-sm-inline"></i>
                 </a>
             </div>
         }
     </div>
 </section>
 
-<section class="container pb-5">
-    <div class="d-flex justify-content-between align-items-end mb-3">
-        <div><h2 class="page-title mb-0">Top-rated consultants</h2><p class="text-muted mb-0">Highly rated by clients like you.</p></div>
-        <a asp-controller="Consultants" asp-action="Index" class="btn btn-outline-primary btn-sm">View all <i class="bi bi-arrow-right"></i></a>
+@* ===================== HOW IT WORKS ===================== *@
+<section class="how-section py-5">
+    <div class="container">
+        <div class="section-head text-center mx-auto">
+            <span class="section-kicker">How it works</span>
+            <h2 class="page-title mb-1">From search to session in 4 steps</h2>
+            <p class="text-muted mb-0">No phone calls, no waiting for replies.</p>
+        </div>
+        <div class="row g-3 steps">
+            <div class="col-6 col-lg-3"><div class="step-card"><span class="step-num">1</span><i class="bi bi-search step-ico"></i><b>Find your expert</b><p>Filter by specialty, fee, mode and rating.</p></div></div>
+            <div class="col-6 col-lg-3"><div class="step-card"><span class="step-num">2</span><i class="bi bi-calendar2-check step-ico"></i><b>Pick a time slot</b><p>Live availability from the consultant's calendar.</p></div></div>
+            <div class="col-6 col-lg-3"><div class="step-card"><span class="step-num">3</span><i class="bi bi-credit-card step-ico"></i><b>Pay securely</b><p>Card payment by Stripe, vouchers and an instant e-receipt.</p></div></div>
+            <div class="col-6 col-lg-3"><div class="step-card"><span class="step-num">4</span><i class="bi bi-chat-heart step-ico"></i><b>Meet &amp; review</b><p>QR check-in or video call, then rate your session.</p></div></div>
+        </div>
     </div>
-    <div class="row g-3">
+</section>
+
+@* ===================== TOP CONSULTANTS ===================== *@
+<section class="container py-5">
+    <div class="d-flex justify-content-between align-items-end mb-3 gap-2">
+        <div class="section-head mb-0">
+            <span class="section-kicker">Top rated</span>
+            <h2 class="page-title mb-1">Meet our top consultants</h2>
+            <p class="text-muted mb-0">Highly rated by clients like you.</p>
+        </div>
+        <a asp-controller="Consultants" asp-action="Index" class="btn btn-outline-primary btn-sm text-nowrap">View all <i class="bi bi-arrow-right"></i></a>
+    </div>
+    <div class="row g-3 scroll-x-mobile">
         @foreach (var c in top)
         {
             <div class="col-sm-6 col-lg-3"><partial name="_ConsultantCard" model="c" /></div>
@@ -75,12 +148,69 @@
     </div>
 </section>
 
+@* ===================== WHY EXPERTLINK ===================== *@
 <section class="container pb-5">
-    <div class="card-soft p-4 p-md-5 d-md-flex align-items-center justify-content-between gap-4">
-        <div>
-            <h3 class="fw-bold">Are you a professional consultant?</h3>
-            <p class="text-muted mb-md-0">List your services, manage your calendar and get paid - all in one place.</p>
+    <div class="section-head text-center mx-auto">
+        <span class="section-kicker">Why ExpertLink</span>
+        <h2 class="page-title mb-1">Everything you need, in one platform</h2>
+    </div>
+    <div class="row g-3">
+        @foreach (var (icon, title, text) in new[]
+        {
+            ("bi-patch-check", "Verified professionals", "Every consultant is reviewed and approved by our team before they are listed."),
+            ("bi-chat-dots", "Real-time chat", "Message your consultant before and after the session, with instant notifications."),
+            ("bi-qr-code", "QR e-ticket", "Check in at the office in seconds with the QR code on your phone."),
+            ("bi-ticket-perforated", "Vouchers & offers", "Save on your sessions with promo codes applied in one tap."),
+            ("bi-bell", "Smart reminders", "Email reminders 24 hours and 1 hour before every session."),
+            ("bi-phone", "Works like an app", "Install ExpertLink on your phone's home screen. No app store needed."),
+        })
+        {
+            <div class="col-md-6 col-lg-4">
+                <div class="feature-card">
+                    <span class="icon-circle"><i class="bi @icon"></i></span>
+                    <div><b>@title</b><p class="mb-0">@text</p></div>
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+@* ===================== REVIEWS (real data) ===================== *@
+@if (reviews.Count > 0)
+{
+    <section class="how-section py-5">
+        <div class="container">
+            <div class="section-head text-center mx-auto">
+                <span class="section-kicker">Reviews</span>
+                <h2 class="page-title mb-1">What our clients say</h2>
+            </div>
+            <div class="row g-3 scroll-x-mobile">
+                @foreach (var r in reviews)
+                {
+                    <div class="col-md-4">
+                        <figure class="quote-card h-100 mb-0">
+                            <div class="stars mb-2">@for (int i = 1; i <= 5; i++) { <i class="bi @(i <= r.Rating ? "bi-star-fill" : "bi-star")"></i> }</div>
+                            <blockquote class="mb-3">&ldquo;@r.Comment&rdquo;</blockquote>
+                            <figcaption class="d-flex align-items-center gap-2">
+                                <img src="@Helper.Avatar(r.ClientPhoto)" class="avatar avatar-sm" alt="" />
+                                <div class="small lh-sm"><b>@r.ClientName</b><div class="text-muted">@r.ServiceName with @r.ConsultantName</div></div>
+                            </figcaption>
+                        </figure>
+                    </div>
+                }
+            </div>
         </div>
-        <a asp-controller="Account" asp-action="RegisterConsultant" class="btn btn-primary btn-lg text-nowrap">Become a Consultant</a>
+    </section>
+}
+
+@* ===================== CONSULTANT CTA ===================== *@
+<section class="container py-5">
+    <div class="cta-band">
+        <div>
+            <span class="hero-eyebrow mb-2"><i class="bi bi-briefcase"></i> For professionals</span>
+            <h3 class="fw-bold mb-2">Grow your consulting practice with ExpertLink</h3>
+            <p class="mb-0 opacity-75">List your services, manage your calendar, check clients in by QR and get paid &mdash; all from one dashboard.</p>
+        </div>
+        <a asp-controller="Account" asp-action="RegisterConsultant" class="btn btn-light btn-lg text-nowrap fw-semibold">Become a Consultant <i class="bi bi-arrow-right"></i></a>
     </div>
 </section>

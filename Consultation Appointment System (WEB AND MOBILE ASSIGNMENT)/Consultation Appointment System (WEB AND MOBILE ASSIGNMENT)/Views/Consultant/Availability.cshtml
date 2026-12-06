@@ -7,6 +7,7 @@
     <div>
         <h2 class="page-title mb-0">Weekly Availability</h2>
         <p class="text-muted mb-0">Set the hours clients can book you. Add several ranges per day (e.g. morning and afternoon).</p>
+        <p class="small text-muted mb-0"><i class="bi bi-info-circle"></i> Each time range must be at least <b>@AvailabilityRowVM.MinHours hours</b> long.</p>
     </div>
     <div class="dropdown">
         <button class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-magic"></i> Quick fill</button>
@@ -33,6 +34,25 @@
                 <div><button type="button" class="btn btn-sm btn-light add-range"><i class="bi bi-plus-lg"></i> Add hours</button></div>
             </div>
         }
+    </div>
+    <div class="card-soft p-3 mt-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-4">
+                <label asp-for="BufferMinutes" class="form-label fw-semibold mb-0"><i class="bi bi-hourglass-split"></i> Buffer time between bookings</label>
+            </div>
+            <div class="col-md-3">
+                <select asp-for="BufferMinutes" class="form-select">
+                    @foreach (var m in AvailabilityVM.BufferChoices)
+                    {
+                        <option value="@m">@(m == 0 ? "No buffer" : m == 60 ? "1 hour" : $"{m} minutes")</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-5 small text-muted">
+                Free time kept before and after each of your bookings (e.g. to prepare or travel). It only applies to <b>new</b> bookings; appointments already on your calendar are not changed.
+            </div>
+        </div>
+        <span asp-validation-for="BufferMinutes" class="text-danger"></span>
     </div>
     <div class="d-flex gap-2 mt-3">
         <button class="btn btn-primary"><i class="bi bi-save"></i> Save Schedule</button>
@@ -77,14 +97,16 @@
                 refresh();
             }
 
-            // client-side check: end > start and no overlap within a day
+            // client-side check: end > start, at least MIN_HOURS long, and no overlap within a day
+            const MIN_HOURS = @AvailabilityRowVM.MinHours;
+            const toMin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
             function validate() {
                 let ok = true;
                 form.querySelectorAll('.day-block').forEach(b => {
                     const rows = [...b.querySelectorAll('.range-row')];
                     rows.forEach(r => r.querySelector('.range-error').textContent = '');
                     const spans = rows.map(r => ({ r, s: r.querySelector('[data-field=StartTime]').value, e: r.querySelector('[data-field=EndTime]').value }));
-                    spans.forEach(x => { if (!x.s || !x.e) { x.r.querySelector('.range-error').textContent = 'Required'; ok = false; } else if (x.e <= x.s) { x.r.querySelector('.range-error').textContent = 'End must be after start'; ok = false; } });
+                    spans.forEach(x => { if (!x.s || !x.e) { x.r.querySelector('.range-error').textContent = 'Required'; ok = false; } else if (x.e <= x.s) { x.r.querySelector('.range-error').textContent = 'End must be after start'; ok = false; } else if (toMin(x.e) - toMin(x.s) < MIN_HOURS * 60) { x.r.querySelector('.range-error').textContent = `Must be at least ${MIN_HOURS} hours`; ok = false; } });
                     spans.filter(x => x.s && x.e).sort((a, b) => a.s.localeCompare(b.s)).forEach((x, i, arr) => {
                         if (i > 0 && x.s < arr[i - 1].e) { x.r.querySelector('.range-error').textContent = 'Overlaps another range'; ok = false; }
                     });
@@ -96,10 +118,10 @@
                 if (e.target.closest('.add-range')) {
                     const b = e.target.closest('.day-block');
                     const last = [...b.querySelectorAll('[data-field=EndTime]')].pop()?.value;
-                    if (last && last < '21:00') {
+                    if (last && toMin(last) + 60 + MIN_HOURS * 60 <= 23 * 60 + 45) {
                         const [h, m] = last.split(':').map(Number);
-                        const s = `${String(Math.min(h + 1, 22)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-                        const en = `${String(Math.min(h + 3, 23)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+                        const s = `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+                        const en = `${String(h + 1 + MIN_HOURS).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
                         add(b.dataset.day, s, en);
                     } else add(b.dataset.day);
                 }

@@ -77,6 +77,7 @@ public static class DbSeeder
             "Coaching first-time managers on leadership, communication and team building.", null, null, null,
             [("Leadership Coaching", 60, 130m, true, false)]);
         pending.IsApproved = false;
+        pending.PhotoStatus = PhotoStatus.Pending;
         pending.CreatedAt = now.AddDays(-2);
         db.Consultants.Add(pending);
 
@@ -252,14 +253,16 @@ public static class DbSeeder
             Name = name, Email = email, Phone = "012-" + (1000000 + Math.Abs(name.Length * 7919 + years * 104729) % 9000000),
             Category = cat, Title = title, Qualification = qual, YearsExperience = years, Bio = bio,
             OfficeAddress = address, Latitude = lat, Longitude = lng, IsApproved = true,
+            PhotoStatus = PhotoStatus.Approved,
             CreatedAt = DateTime.Now.AddMonths(-7)
         };
         foreach (var s in services)
         {
             c.Services.Add(new Service
             {
-                Name = s.Name, DurationMinutes = s.Minutes, Fee = s.Fee, AllowOnline = s.Online, AllowInPerson = s.InPerson,
-                Description = $"A {s.Minutes}-minute session: {s.Name.ToLower()} with {name}."
+                // Normal (scheduled) services are at least 60 minutes long
+                Name = s.Name, DurationMinutes = Math.Max(s.Minutes, Service.MinMinutes), Fee = s.Fee, AllowOnline = s.Online, AllowInPerson = s.InPerson,
+                Description = $"A {Math.Max(s.Minutes, Service.MinMinutes)}-minute session: {s.Name.ToLower()} with {name}."
             });
         }
         // Mon-Fri 09:00-12:00 and 14:00-17:00, Saturday morning for some
@@ -271,5 +274,20 @@ public static class DbSeeder
         if (years % 2 == 0)
             c.Availabilities.Add(new Availability { Day = DayOfWeek.Saturday, StartTime = new TimeOnly(10, 0), EndTime = new TimeOnly(13, 0) });
         return c;
+    }
+
+    // Demo vouchers (runs separately so existing databases also get them)
+    public static void SeedVouchers(AppDbContext db)
+    {
+        if (db.Vouchers.Any()) return;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        db.Vouchers.AddRange(
+            new Voucher { Code = "WELCOME10", Description = "10% off your first session", Type = DiscountType.Percent, Value = 10, MaxDiscount = 30, StartDate = today.AddDays(-30), EndDate = today.AddMonths(6), PerClientLimit = 1 },
+            new Voucher { Code = "SAVE20", Description = "RM 20 off bookings of RM 150 and above", Type = DiscountType.Fixed, Value = 20, MinSpend = 150, EndDate = today.AddMonths(2), UsageLimit = 100, PerClientLimit = 2 },
+            new Voucher { Code = "MERDEKA25", Description = "25% off - limited to the first 20 clients", Type = DiscountType.Percent, Value = 25, MaxDiscount = 50, EndDate = today.AddMonths(1), UsageLimit = 20 },
+            new Voucher { Code = "NEWYEAR15", Description = "15% off (coming soon)", Type = DiscountType.Percent, Value = 15, StartDate = today.AddMonths(1), EndDate = today.AddMonths(2) },
+            new Voucher { Code = "OLDPROMO", Description = "Expired promotion", Type = DiscountType.Fixed, Value = 10, StartDate = today.AddMonths(-3), EndDate = today.AddDays(-1) }
+        );
+        db.SaveChanges();
     }
 }

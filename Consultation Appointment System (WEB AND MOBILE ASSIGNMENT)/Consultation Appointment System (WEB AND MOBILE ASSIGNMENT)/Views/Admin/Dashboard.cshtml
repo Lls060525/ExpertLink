@@ -14,6 +14,8 @@
             <option value="12">Last 12 months</option>
         </select>
         <a asp-action="ExportAppointments" class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-filetype-csv"></i> Export CSV</a>
+        <a asp-action="Report" class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-file-earmark-pdf"></i> PDF Report</a>
+        <a asp-action="AuditLog" class="btn btn-sm btn-outline-secondary text-nowrap"><i class="bi bi-journal-text"></i> Audit Log</a>
     </div>
 </div>
 
@@ -24,6 +26,24 @@
     <div class="col-6 col-lg-3"><div class="card-soft stat-card d-flex gap-3 align-items-center"><span class="icon-circle"><i class="bi bi-star"></i></span><div><div class="value">@Model.AverageRating.ToString("0.00")</div><div class="label">Average rating</div></div></div></div>
 </div>
 
+@if (Model.PhotosToVerify > 0 || Model.FlaggedConsultants > 0 || Model.OpenReports > 0)
+{
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        @if (Model.PhotosToVerify > 0)
+        {
+            <a asp-action="Users" asp-route-role="Consultant" asp-route-status="photo" class="btn btn-outline-warning"><i class="bi bi-person-bounding-box"></i> @Model.PhotosToVerify consultant photo(s) to verify</a>
+        }
+        @if (Model.OpenReports > 0)
+        {
+            <a asp-action="SessionReports" asp-route-status="Open" class="btn btn-outline-danger"><i class="bi bi-flag"></i> @Model.OpenReports open session report(s)</a>
+        }
+        @if (Model.FlaggedConsultants > 0)
+        {
+            <a asp-action="SessionReports" class="btn btn-danger"><i class="bi bi-exclamation-octagon"></i> @Model.FlaggedConsultants consultant(s) flagged for no-shows</a>
+        }
+    </div>
+}
+
 @if (Model.AwaitingApproval.Count > 0)
 {
     <div class="card-soft p-3 mb-4 border-warning">
@@ -33,7 +53,7 @@
             {
                 <a asp-action="UserDetail" asp-route-id="@c.Id" class="list-group-item list-group-item-action d-flex align-items-center gap-3 bg-transparent">
                     <img src="@Helper.Avatar(c.PhotoURL)" class="avatar avatar-sm" alt="" />
-                    <div class="flex-grow-1"><b>@c.Name</b> <span class="text-muted small">· @c.Title · @(c.Category?.Name)</span></div>
+                    <div class="flex-grow-1"><b>@c.Name</b> <span class="text-muted small">· @c.Title · @c.SpecialtyName</span> <span class="badge @c.PhotoStatus.Badge()">Photo @c.PhotoStatus.ToString().ToLower()</span></div>
                     <small class="text-muted">@c.CreatedAt.ToString("d MMM yyyy")</small>
                     <i class="bi bi-chevron-right"></i>
                 </a>

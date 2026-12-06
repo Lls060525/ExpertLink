@@ -4,86 +4,102 @@
     var a = Model.Appointment!;
     ViewData["Title"] = "Payment";
     DateTime expires = ViewBag.ExpiresAt;
-    bool stripeOn = StripePay.Enabled && a.Fee >= StripeService.MinAmount;
-    var col = stripeOn ? "col-6 col-md-3" : "col-4";
+    var vouchers = (List<VoucherOption>)ViewBag.Vouchers;
+    bool stripeOn = StripePay.Enabled;
+    // Big text on the left of a voucher ticket: "10%" or "RM20"
+    string Big(Voucher v) => v.Type == DiscountType.Percent ? $"{v.Value:0.##}%" : $"RM{v.Value:0.##}";
 }
 <h2 class="page-title mb-1">Secure Payment</h2>
 <p class="text-muted">Booking <b>@a.Reference</b> · complete payment within <b id="countdown" data-expires="@expires.ToString("o")">--:--</b> to keep your slot.</p>
+@if (a.IsInstant)
+{
+    <div class="alert alert-warning"><i class="bi bi-lightning-charge-fill"></i> <b>Pay &amp; Consult Now:</b> your @a.Service.DurationMinutes-minute online session with @a.Consultant.Name starts as soon as the payment is completed. If the consultant does not join within @AppointmentController.InstantGraceMinutes minutes you can report it for a full refund.</div>
+}
 <div class="row g-4">
-    <div class="col-lg-7">
-        <form asp-action="Pay" method="post" class="card-soft p-4" novalidate id="payForm">
-            <input type="hidden" asp-for="AppointmentId" />
-            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
-            <label class="form-label fw-semibold">Payment method</label>
-            <div class="row g-2 mb-4">
-                <div class="@col pay-method"><input type="radio" asp-for="Method" value="Card" id="mCard" /><label for="mCard"><i class="bi bi-credit-card-2-front fs-4 d-block"></i>Card</label></div>
-                <div class="@col pay-method"><input type="radio" asp-for="Method" value="FPX" id="mFpx" /><label for="mFpx"><i class="bi bi-bank fs-4 d-block"></i>FPX</label></div>
-                <div class="@col pay-method"><input type="radio" asp-for="Method" value="E-Wallet" id="mWallet" /><label for="mWallet"><i class="bi bi-phone fs-4 d-block"></i>E-Wallet</label></div>
-                @if (stripeOn)
+    <div class="col-lg-7 order-2 order-lg-1">
+        @* ---------------- Available vouchers ---------------- *@
+        <div class="card-soft p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0"><i class="bi bi-ticket-perforated text-primary"></i> Available vouchers</h6>
+                <span class="small text-muted">@vouchers.Count(v => v.Eligible) can be used</span>
+            </div>
+            @if (vouchers.Count == 0)
+            {
+                <div class="empty-state py-3"><i class="bi bi-ticket-perforated"></i>No vouchers available right now.</div>
+            }
+            <div class="voucher-list">
+                @foreach (var o in vouchers)
                 {
-                    <div class="@col pay-method"><input type="radio" asp-for="Method" value="Stripe" id="mStripe" /><label for="mStripe"><i class="bi bi-stripe fs-4 d-block"></i>Stripe</label></div>
+                    var v = o.Voucher;
+                    <div class="voucher-ticket @(o.Eligible ? "" : "disabled")" data-code="@v.Code">
+                        <div class="vt-value">
+                            <span>@Big(v)</span><small>OFF</small>
+                        </div>
+                        <div class="vt-body">
+                            <div class="fw-semibold">@(v.Description ?? v.ValueText)</div>
+                            <div class="small text-muted">
+                                <span class="voucher-code small py-0">@v.Code</span>
+                                @(v.MinSpend > 0 ? " · Min. spend " + Helper.Money(v.MinSpend) : "")
+                                @(v.MaxDiscount != null ? " · Max " + Helper.Money(v.MaxDiscount.Value) : "")
+                            </div>
+                            <div class="small mt-1">
+                                @if (o.Eligible)
+                                {
+                                    <span class="text-success fw-semibold"><i class="bi bi-check-circle"></i> You save @Helper.Money(o.Discount)</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted"><i class="bi bi-lock"></i> @o.Reason</span>
+                                }
+                                <span class="text-muted"> · Valid until @v.EndDate.ToString("d MMM yyyy")</span>
+                                @if (o.Left is <= 10)
+                                {
+                                    <span class="text-danger"> · Only @o.Left left!</span>
+                                }
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-primary vt-apply" disabled="@(!o.Eligible)">Apply</button>
+                    </div>
                 }
             </div>
 
-            <div class="pay-section" data-method="Card">
-                <div class="card-preview mb-4 mx-auto">
-                    <div class="d-flex justify-content-between"><i class="bi bi-cpu fs-3"></i><span id="cardBrand" class="fw-bold">CARD</span></div>
-                    <div class="num" id="pvNumber">•••• •••• •••• ••••</div>
-                    <div class="d-flex justify-content-between small"><span id="pvName">CARDHOLDER NAME</span><span id="pvExp">MM/YY</span></div>
+            @* Manual code entry for codes that are not listed (e.g. given privately) *@
+            <details class="mt-3" id="manualCode" open="@(!string.IsNullOrEmpty(Model.VoucherCode))">
+                <summary class="small text-primary fw-semibold">Have a different code?</summary>
+                <div class="input-group mt-2" style="max-width:360px">
+                    <input id="voucherInput" class="form-control text-uppercase" maxlength="20" placeholder="Enter code" autocomplete="off" />
+                    <button type="button" class="btn btn-outline-primary" id="voucherApply">Apply</button>
                 </div>
-                <div class="row g-3">
-                    <div class="col-12">
-                        <label asp-for="CardNumber" class="form-label"></label>
-                        <input asp-for="CardNumber" class="form-control" inputmode="numeric" autocomplete="cc-number" maxlength="23" placeholder="4111 1111 1111 1111" />
-                        <span asp-validation-for="CardNumber" class="text-danger"></span>
-                    </div>
-                    <div class="col-12">
-                        <label asp-for="CardName" class="form-label"></label>
-                        <input asp-for="CardName" class="form-control text-uppercase" autocomplete="cc-name" />
-                        <span asp-validation-for="CardName" class="text-danger"></span>
-                    </div>
-                    <div class="col-6">
-                        <label asp-for="Expiry" class="form-label"></label>
-                        <input asp-for="Expiry" class="form-control" placeholder="MM/YY" maxlength="5" autocomplete="cc-exp" />
-                        <span asp-validation-for="Expiry" class="text-danger"></span>
-                    </div>
-                    <div class="col-6">
-                        <label asp-for="Cvv" class="form-label"></label>
-                        <input asp-for="Cvv" type="password" class="form-control" maxlength="4" inputmode="numeric" autocomplete="cc-csc" />
-                        <span asp-validation-for="Cvv" class="text-danger"></span>
-                    </div>
-                </div>
-                <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Demo gateway: use test card <code>4111 1111 1111 1111</code>, any future expiry and any 3-digit CVV.</div>
-            </div>
+            </details>
+            <div class="small text-danger mt-2" id="voucherError">@Html.ValidationMessageFor(m => m.VoucherCode)</div>
+        </div>
 
+        @* ---------------- Pay with Stripe ---------------- *@
+        <form asp-action="Pay" method="post" class="card-soft p-4" novalidate id="payForm">
+            <input type="hidden" asp-for="AppointmentId" />
+            <input type="hidden" asp-for="VoucherCode" />
+            <input type="hidden" name="Method" value="Stripe" />
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+            <h6 class="fw-bold mb-3"><i class="bi bi-credit-card-2-front text-primary"></i> Payment</h6>
             @if (stripeOn)
             {
-                <div class="pay-section" data-method="Stripe">
-                    <div class="alert alert-light border small mb-0">
-                        <i class="bi bi-shield-check text-success"></i> You will be redirected to <b>Stripe's secure checkout page</b> to pay by credit / debit card. Your card details are entered on Stripe and never reach our server.
-                        <div class="mt-2 text-muted">Test mode: use card <code>4242 4242 4242 4242</code>, any future expiry, any CVC.</div>
+                <div class="d-flex gap-3 align-items-start stripe-box">
+                    <span class="stripe-logo"><i class="bi bi-stripe"></i></span>
+                    <div class="small">
+                        <b>Pay securely with Stripe</b>
+                        <div class="text-muted">You will be redirected to Stripe's checkout page to pay by credit / debit card. Your card details are entered on Stripe and never reach our server.</div>
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            <span class="chip">Visa</span><span class="chip">Mastercard</span><span class="chip">American Express</span>
+                        </div>
+                        <div class="text-muted mt-2">Test mode: card <code>4242 4242 4242 4242</code>, any future expiry, any CVC.</div>
                     </div>
                 </div>
+                <button class="btn btn-primary w-100 py-2 mt-4" id="payBtn"><i class="bi bi-lock"></i> Pay @Helper.Money(a.Fee) with Stripe</button>
             }
-
-            <div class="pay-section" data-method="FPX">
-                <label asp-for="Bank" class="form-label">Select your bank</label>
-                <select asp-for="Bank" class="form-select">
-                    <option value="">-- Choose bank --</option>
-                    @foreach (var b in PaymentVM.Banks) { <option value="@b">@b</option> }
-                </select>
-                <span asp-validation-for="Bank" class="text-danger"></span>
-                <p class="small text-muted mt-2">You will be redirected to your bank's login page (simulated).</p>
-            </div>
-
-            <div class="pay-section" data-method="E-Wallet">
-                <label asp-for="WalletPhone" class="form-label"></label>
-                <input asp-for="WalletPhone" class="form-control" inputmode="numeric" placeholder="0123456789" />
-                <span asp-validation-for="WalletPhone" class="text-danger"></span>
-                <p class="small text-muted mt-2">Touch 'n Go eWallet, GrabPay, Boost (simulated).</p>
-            </div>
-
-            <button class="btn btn-primary w-100 py-2 mt-4" id="payBtn"><i class="bi bi-shield-lock"></i> Pay @Helper.Money(a.Fee)</button>
+            else
+            {
+                <div class="alert alert-warning small mb-0"><i class="bi bi-exclamation-triangle"></i> Online payment is not available right now (Stripe is not configured). Please try again later.</div>
+            }
         </form>
         <form asp-action="Cancel" method="post" class="text-center mt-2" data-confirm="Cancel this booking and release the slot?">
             <input type="hidden" name="AppointmentId" value="@a.Id" />
@@ -91,56 +107,93 @@
             <button class="btn btn-link btn-sm text-danger">Cancel booking</button>
         </form>
     </div>
-    <div class="col-lg-5">
-        <div class="card-soft p-4">
+
+    @* ---------------- Order summary ---------------- *@
+    <div class="col-lg-5 order-1 order-lg-2">
+        <div class="card-soft p-4 pay-summary">
             <h6 class="fw-bold mb-3">Order summary</h6>
             <div class="d-flex gap-3 align-items-center mb-3">
                 <img src="@Helper.Avatar(a.Consultant.PhotoURL)" class="avatar avatar-md" alt="" />
                 <div><b>@a.Consultant.Name</b><div class="small text-muted">@a.Service.Name</div></div>
             </div>
             <div class="summary-row"><span class="text-muted">Date</span><b>@a.Date.ToString("ddd, d MMM yyyy")</b></div>
-            <div class="summary-row"><span class="text-muted">Time</span><b>@a.StartTime.Time12() - @a.EndTime.Time12()</b></div>
+            <div class="summary-row"><span class="text-muted">Time</span><b>@(a.IsInstant ? $"Starts right after payment ({a.Service.DurationMinutes} min)" : $"{a.StartTime.Time12()} - {a.EndTime.Time12()}")</b></div>
+            @if (a.Sessions > 1)
+            {
+                <div class="summary-row"><span class="text-muted">Sessions</span><b>@a.Sessions x @Helper.Money(a.Fee / a.Sessions)</b></div>
+            }
             <div class="summary-row"><span class="text-muted">Mode</span><b><i class="bi @a.Mode.Icon()"></i> @a.Mode.Text()</b></div>
-            <div class="summary-row fs-5"><span>Total</span><b class="text-primary">@Helper.Money(a.Fee)</b></div>
+            <div class="summary-row"><span class="text-muted">Session fee</span><b>@Helper.Money(a.Fee)</b></div>
+            <div class="summary-row text-success d-none" id="discountRow">
+                <span>Voucher <b id="discountCode"></b> <button type="button" class="btn btn-link btn-sm p-0 text-danger align-baseline" id="voucherRemove">Remove</button></span>
+                <b id="discountAmt"></b>
+            </div>
+            <div class="summary-row fs-5"><span>Total</span><b class="text-primary" id="totalAmt">@Helper.Money(a.Fee)</b></div>
         </div>
     </div>
 </div>
 @section Scripts {
-    <partial name="_ValidationScriptsPartial" />
     <script>
         (function () {
-            // ---- show the section of the selected method; disable hidden inputs so they are not validated / posted
             const form = document.getElementById('payForm');
-            const payBtn = document.getElementById('payBtn'), payLabel = payBtn.innerHTML;
-            const stripeLabel = '<i class="bi bi-box-arrow-up-right"></i> Continue to Stripe';
-            function switchMethod() {
-                const m = form.querySelector('input[name=Method]:checked')?.value || 'Card';
-                form.querySelectorAll('.pay-section').forEach(s => {
-                    const on = s.dataset.method === m;
-                    s.classList.toggle('d-none', !on);
-                    s.querySelectorAll('input,select').forEach(i => i.disabled = !on);
-                });
-                payBtn.innerHTML = m === 'Stripe' ? stripeLabel : payLabel;
-            }
-            form.querySelectorAll('input[name=Method]').forEach(r => r.addEventListener('change', switchMethod));
-            if (!form.querySelector('input[name=Method]:checked')) document.getElementById('mCard').checked = true;
-            switchMethod();
+            const payBtn = document.getElementById('payBtn');
+            const vHidden = document.getElementById('VoucherCode'), vInput = document.getElementById('voucherInput'),
+                  vErr = document.getElementById('voucherError'), vApply = document.getElementById('voucherApply');
+            const fullTotal = document.getElementById('totalAmt').textContent;
+            const token = form.querySelector('input[name=__RequestVerificationToken]').value;
+            const tickets = document.querySelectorAll('.voucher-ticket');
 
-            // ---- card number formatting + brand detection + live preview
-            const num = document.getElementById('CardNumber'), name = document.getElementById('CardName'), exp = document.getElementById('Expiry');
-            num.addEventListener('input', () => {
-                const d = num.value.replace(/\D/g, '').substring(0, 19);
-                num.value = d.replace(/(.{4})/g, '$1 ').trim();
-                document.getElementById('pvNumber').textContent = (d + '•'.repeat(Math.max(0, 16 - d.length))).replace(/(.{4})/g, '$1 ').trim();
-                document.getElementById('cardBrand').textContent = /^4/.test(d) ? 'VISA' : /^(5[1-5]|2[2-7])/.test(d) ? 'MASTERCARD' : /^3[47]/.test(d) ? 'AMEX' : 'CARD';
-            });
-            name.addEventListener('input', () => document.getElementById('pvName').textContent = name.value.toUpperCase() || 'CARDHOLDER NAME');
-            exp.addEventListener('input', e => {
-                let d = exp.value.replace(/\D/g, '').substring(0, 4);
-                if (d.length >= 3) d = d.substring(0, 2) + '/' + d.substring(2);
-                exp.value = d;
-                document.getElementById('pvExp').textContent = d || 'MM/YY';
-            });
+            function setPayLabel(total) {
+                if (payBtn) payBtn.innerHTML = '<i class="bi bi-lock"></i> Pay ' + total + ' with Stripe';
+            }
+
+            // ---- show / clear the applied voucher (summary + highlighted ticket)
+            function showVoucher(r) {
+                const on = !!r;
+                vHidden.value = on ? r.code : '';
+                document.getElementById('discountRow').classList.toggle('d-none', !on);
+                if (on) {
+                    document.getElementById('discountCode').textContent = r.code;
+                    document.getElementById('discountAmt').textContent = '-' + r.discount;
+                }
+                document.getElementById('totalAmt').textContent = on ? r.total : fullTotal;
+                setPayLabel(on ? r.total : fullTotal);
+                tickets.forEach(t => {
+                    const sel = on && t.dataset.code === r.code;
+                    t.classList.toggle('selected', sel);
+                    const b = t.querySelector('.vt-apply');
+                    b.innerHTML = sel ? '<i class="bi bi-check-lg"></i> Applied' : 'Apply';
+                    b.classList.toggle('btn-primary', sel);
+                    b.classList.toggle('btn-outline-primary', !sel);
+                });
+            }
+
+            // ---- check the code on the server (AJAX); it is checked again when paying
+            async function applyVoucher(code) {
+                code = (code || '').trim().toUpperCase();
+                if (!code) { vErr.textContent = 'Please enter a voucher code.'; return; }
+                vErr.textContent = '';
+                try {
+                    const res = await fetch('@Url.Action("ApplyVoucher")', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+                        body: new URLSearchParams({ id: '@a.Id', code, __RequestVerificationToken: token })
+                    });
+                    const r = await res.json();
+                    if (r.ok) { showVoucher(r); app.toast(`Voucher ${r.code} applied: you save ${r.discount}.`, { type: 'success', icon: 'bi-ticket-perforated' }); }
+                    else { showVoucher(null); vErr.textContent = r.message; }
+                } catch { vErr.textContent = 'Could not check the voucher. Please try again.'; }
+            }
+
+            tickets.forEach(t => t.querySelector('.vt-apply').addEventListener('click', () => {
+                if (t.classList.contains('selected')) showVoucher(null);   // click again = remove
+                else applyVoucher(t.dataset.code);
+            }));
+            vApply.addEventListener('click', () => applyVoucher(vInput.value));
+            vInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyVoucher(vInput.value); } });
+            vInput.addEventListener('input', () => vInput.value = vInput.value.toUpperCase().replace(/\s/g, ''));
+            document.getElementById('voucherRemove').addEventListener('click', () => showVoucher(null));
+            if (vHidden.value) { vInput.value = vHidden.value; applyVoucher(vHidden.value); }   // keep it after a failed submit
 
             // ---- countdown until the reserved slot is released
             const cd = document.getElementById('countdown');
@@ -148,15 +201,12 @@
             const tick = () => {
                 const s = Math.max(0, Math.floor((end - new Date()) / 1000));
                 cd.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-                if (s === 0) { cd.classList.add('text-danger'); document.getElementById('payBtn').disabled = true; cd.textContent = 'expired'; clearInterval(t); }
+                if (s === 0) { cd.classList.add('text-danger'); if (payBtn) payBtn.disabled = true; cd.textContent = 'expired'; clearInterval(t); }
             };
             const t = setInterval(tick, 1000); tick();
 
-            // ---- simulated gateway processing
-            form.addEventListener('submit', e => {
-                if (e.defaultPrevented || ($(form).data('validator') && !$(form).valid())) return;
-                const isStripe = form.querySelector('input[name=Method]:checked')?.value === 'Stripe';
-                payBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ' + (isStripe ? 'Redirecting to Stripe...' : 'Processing payment...');
+            form.addEventListener('submit', () => {
+                if (payBtn) payBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Redirecting to Stripe...';
             });
         })();
     </script>

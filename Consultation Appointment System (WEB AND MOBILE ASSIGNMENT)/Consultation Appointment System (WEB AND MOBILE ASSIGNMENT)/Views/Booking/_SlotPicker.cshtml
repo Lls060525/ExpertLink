@@ -1,6 +1,6 @@
 @* Calendar + slot grid used by Book and Reschedule. Model = service id; ViewData["Exclude"] = appointment being rescheduled *@
 @model int
-<div id="slotPicker" class="cal" data-service-id="@Model" data-exclude="@(ViewData["Exclude"] ?? 0)" data-max-days="60">
+<div id="slotPicker" class="cal" data-service-id="@Model" data-exclude="@(ViewData["Exclude"] ?? 0)" data-sessions="@(ViewData["Sessions"] ?? 1)" data-max-days="60">
     <div class="row g-4">
         <div class="col-md-6">
             <div class="cal-head">

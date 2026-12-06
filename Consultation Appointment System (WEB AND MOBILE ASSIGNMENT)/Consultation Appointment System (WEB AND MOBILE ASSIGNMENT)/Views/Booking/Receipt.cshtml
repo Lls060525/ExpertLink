@@ -1,49 +1,122 @@
 @model Appointment
+@inject Microsoft.Extensions.Configuration.IConfiguration Cfg
 @{
-    ViewData["Title"] = "E-Receipt " + Model.Reference;
+    ViewData["Title"] = "Official Receipt " + Model.Payment!.ReferenceNo;
     var p = Model.Payment!;
+    var a = Model;
+    var co = Cfg.GetSection("Company");
+    bool refunded = p.Status == PaymentStatus.Refunded;
+    var location = a.Mode == ConsultationMode.Online
+        ? "Online session (meeting link on the appointment page)"
+        : a.Consultant.OfficeAddress ?? "Consultant's office";
 }
-<div class="card-soft p-4 p-md-5 mx-auto" style="max-width:720px" id="receipt">
-    <div class="d-flex justify-content-between align-items-start mb-4">
-        <div>
-            <div class="brand fs-4"><img src="~/images/logo.svg" width="32" alt="" /> Expert<span>Link</span></div>
-            <div class="small text-muted">ExpertLink Consultation Sdn. Bhd.</div>
+<div class="receipt mx-auto" id="receipt">
+    @* PAID / REFUNDED stamp *@
+    <div class="receipt-stamp @(refunded ? "refunded" : "")">@(refunded ? "REFUNDED" : "PAID")</div>
+
+    @* ---------- Company letterhead ---------- *@
+    <header class="receipt-head">
+        <div class="d-flex gap-3 align-items-start">
+            <img src="~/images/logo.svg" width="52" height="52" alt="ExpertLink" />
+            <div>
+                <div class="fw-bold fs-5 lh-sm">@(co["Name"] ?? "ExpertLink Consultation Sdn. Bhd.")</div>
+                @if (co["RegNo"] is string reg) { <div class="small">Company No. @reg</div> }
+                @if (co["Address"] is string addr) { <div class="small text-muted">@addr</div> }
+                <div class="small text-muted">
+                    @co["Phone"] @(co["Email"] != null ? " · " + co["Email"] : "") @(co["Website"] != null ? " · " + co["Website"] : "")
+                </div>
+            </div>
         </div>
-        <div class="text-end">
-            <h4 class="fw-bold mb-0">E-RECEIPT</h4>
-            <div class="small text-muted">@p.ReferenceNo</div>
-            @if (p.Status == PaymentStatus.Refunded)
-            {
-                <span class="badge text-bg-secondary mt-1">REFUNDED @(p.RefundedAt?.ToString("d MMM yyyy"))</span>
-            }
-            else
-            {
-                <span class="badge text-bg-success mt-1">PAID</span>
-            }
+        <div class="text-md-end">
+            <div class="receipt-title">OFFICIAL RECEIPT</div>
+            <table class="receipt-meta ms-md-auto">
+                <tr><th>Receipt No.</th><td>@p.ReferenceNo</td></tr>
+                <tr><th>Date</th><td>@p.PaidAt.ToString("d MMM yyyy, h:mm tt")</td></tr>
+                <tr><th>Booking Ref.</th><td>@a.Reference</td></tr>
+            </table>
+        </div>
+    </header>
+
+    @* ---------- Customer + payment details ---------- *@
+    <div class="row g-3 my-3">
+        <div class="col-6">
+            <div class="receipt-box h-100">
+                <div class="receipt-label">Received from</div>
+                <div class="fw-bold">@a.Client.Name</div>
+                <div>@a.Client.Email</div>
+                @if (a.Client.Phone != null) { <div>@a.Client.Phone</div> }
+            </div>
+        </div>
+        <div class="col-6">
+            <div class="receipt-box h-100">
+                <div class="receipt-label">Payment details</div>
+                <table class="receipt-kv">
+                    <tr><th>Method</th><td>@(p.Method == "Stripe" ? "Credit / debit card (Stripe)" : p.Method)</td></tr>
+                    @if (p.CardLast4 != null) { <tr><th>Card</th><td>**** **** **** @p.CardLast4</td></tr> }
+                    @if (p.StripePaymentIntentId != null) { <tr><th>Transaction ID</th><td class="text-break">@p.StripePaymentIntentId</td></tr> }
+                    <tr><th>Status</th><td class="fw-bold @(refunded ? "text-secondary" : "text-success")">@(refunded ? "Refunded on " + p.RefundedAt?.ToString("d MMM yyyy") : "Paid in full")</td></tr>
+                </table>
+            </div>
         </div>
     </div>
-    <div class="row mb-4 small">
-        <div class="col-6"><div class="text-muted">Billed to</div><b>@Model.Client.Name</b><div>@Model.Client.Email</div><div>@Model.Client.Phone</div></div>
-        <div class="col-6 text-end"><div class="text-muted">Payment date</div><b>@p.PaidAt.ToString("d MMM yyyy, h:mm tt")</b><div>@p.Method @(p.CardLast4 != null ? "**** " + p.CardLast4 : "")</div></div>
-    </div>
-    <table class="table">
-        <thead><tr><th>Description</th><th class="text-end">Amount</th></tr></thead>
+
+    @* ---------- Items ---------- *@
+    <table class="table receipt-items mb-0">
+        <thead>
+            <tr><th style="width:40px">No.</th><th>Description</th><th class="text-center" style="width:60px">Qty</th><th class="text-end" style="width:120px">Unit Price (RM)</th><th class="text-end" style="width:120px">Amount (RM)</th></tr>
+        </thead>
         <tbody>
             <tr>
+                <td>1</td>
                 <td>
-                    <b>@Model.Service.Name</b> (@Model.Service.DurationMinutes min, @Model.Mode.Text())
-                    <div class="small text-muted">with @Model.Consultant.Name · @Model.Date.ToString("dddd, d MMM yyyy") · @Model.StartTime.Time12() - @Model.EndTime.Time12()</div>
-                    <div class="small text-muted">Booking ref: @Model.Reference</div>
+                    <div class="fw-semibold">@a.Service.Name - @(a.IsInstant ? "Pay & Consult Now session" : "consultation session") (@a.Service.DurationMinutes min)</div>
+                    <div class="small text-muted">Consultant: @(a.Consultant.Name + (a.Consultant.Title != null ? ", " + a.Consultant.Title : ""))</div>
+                    <div class="small text-muted">Session: @a.Date.ToString("dddd, d MMM yyyy"), @a.StartTime.Time12() - @a.EndTime.Time12() · @a.Mode.Text()</div>
+                    <div class="small text-muted">Venue: @location</div>
                 </td>
-                <td class="text-end">@Helper.Money(Model.Fee)</td>
+                <td class="text-center">@a.Sessions</td>
+                <td class="text-end">@((a.Fee / a.Sessions).ToString("N2"))</td>
+                <td class="text-end">@a.Fee.ToString("N2")</td>
             </tr>
         </tbody>
-        <tfoot>
-            <tr><th class="text-end">Total paid</th><th class="text-end fs-5">@Helper.Money(p.Amount)</th></tr>
-        </tfoot>
     </table>
-    <p class="small text-muted mb-0">This is a computer-generated receipt. No signature is required.</p>
+
+    <div class="row g-3 mt-1 align-items-start">
+        <div class="col-md-7 order-2 order-md-1">
+            <div class="receipt-words"><span class="receipt-label d-block">Amount in words</span>@Helper.MoneyInWords(p.Amount)</div>
+        </div>
+        <div class="col-md-5 order-1 order-md-2">
+            <table class="receipt-totals">
+                <tr><th>Subtotal</th><td>@a.Fee.ToString("N2")</td></tr>
+                @if (p.Discount > 0)
+                {
+                    <tr><th>Voucher discount @(p.Voucher != null ? "(" + p.Voucher.Code + ")" : "")</th><td>-@p.Discount.ToString("N2")</td></tr>
+                }
+                <tr><th>Service tax</th><td>0.00</td></tr>
+                <tr class="grand"><th>Total Paid (RM)</th><td>@p.Amount.ToString("N2")</td></tr>
+                @if (refunded)
+                {
+                    <tr class="text-secondary"><th>Refunded (RM)</th><td>-@p.Amount.ToString("N2")</td></tr>
+                }
+            </table>
+        </div>
+    </div>
+
+    @* ---------- Notes + footer ---------- *@
+    <div class="receipt-notes">
+        <div class="receipt-label">Notes</div>
+        <ol class="mb-0">
+            <li>Free cancellation or rescheduling up to @BookingController.FreeCancelHours hours before the session; the amount paid is refunded in full to the original card.</li>
+            <li>@(a.Mode == ConsultationMode.Online ? "Join the session using the meeting link on your appointment page." : "Please show the QR e-ticket on your appointment page at the reception when you arrive.")</li>
+            <li>Keep this receipt for your records. Questions about this payment: @(co["Email"] ?? "our support team").</li>
+        </ol>
+    </div>
+    <footer class="receipt-foot">
+        <div>This is a computer-generated receipt. No signature is required.</div>
+        <div>Thank you for choosing ExpertLink. · Printed @DateTime.Now.ToString("d MMM yyyy, h:mm tt")</div>
+    </footer>
 </div>
+
 <div class="d-flex flex-wrap justify-content-center gap-2 mt-3 no-print">
     <button type="button" class="btn btn-outline-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print / Save as PDF</button>
     <form asp-action="EmailReceipt" method="post"><input type="hidden" name="id" value="@Model.Id" /><button class="btn btn-outline-primary"><i class="bi bi-envelope"></i> Email Receipt</button></form>

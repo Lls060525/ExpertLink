@@ -1,15 +1,34 @@
 @* Shared registration fields for client and consultant sign-up *@
 @model RegisterVM
+@{
+    bool photoRequired = Model is ConsultantRegisterVM;
+    var keptPhoto = Helper.TempPhotoUrl(Model.PhotoTemp);
+}
 <div class="row g-3">
     <div class="col-12 d-flex align-items-center gap-3">
-        <img src="/images/avatar.svg" id="photoPreview" class="avatar avatar-lg" alt="" />
+        <img src="@(keptPhoto ?? "/images/avatar.svg")" id="photoPreview" class="avatar avatar-lg" alt="" />
         <div>
-            <label asp-for="Photo" class="form-label mb-1">Profile Photo <span class="text-muted small">(optional)</span></label>
+            <label asp-for="Photo" class="form-label mb-1">Profile Photo
+                @if (photoRequired)
+                {
+                    <span class="text-danger small">* required, must clearly show your face</span>
+                }
+                else
+                {
+                    <span class="text-muted small">(optional)</span>
+                }
+            </label>
             <div class="d-flex gap-2">
                 <input asp-for="Photo" type="file" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm" data-preview="#photoPreview" />
                 <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#photoEditor"><i class="bi bi-camera"></i> Webcam / Edit</button>
             </div>
-            <span asp-validation-for="Photo" class="text-danger"></span>
+            @* Photo chosen in an earlier attempt that failed validation (kept on the server) *@
+            <input type="hidden" asp-for="PhotoTemp" />
+            @if (keptPhoto != null)
+            {
+                <div class="small text-success" id="photoKept"><i class="bi bi-check-circle"></i> Your photo from the previous attempt is kept. Choose another file only if you want to change it.</div>
+            }
+            <span asp-validation-for="Photo" class="text-danger d-block" id="photoError"></span>
         </div>
     </div>
     <div class="col-md-6">
@@ -39,7 +58,10 @@
     </div>
     <div class="col-md-6">
         <label asp-for="Confirm" class="form-label"></label>
-        <input asp-for="Confirm" class="form-control" autocomplete="new-password" />
-        <span asp-validation-for="Confirm" class="text-danger"></span>
+        <div class="input-group">
+            <input asp-for="Confirm" class="form-control" autocomplete="new-password" />
+            <button type="button" class="btn btn-outline-secondary pw-toggle" tabindex="-1" aria-label="Show password"><i class="bi bi-eye"></i></button>
+        </div>
+        <span asp-validation-for="Confirm" class="text-danger d-block"></span>
     </div>
 </div>

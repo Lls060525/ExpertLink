@@ -8,6 +8,14 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 }
 <h2 class="page-title mb-3">My Profile</h2>
+@if (Model.PhotoStatus == PhotoStatus.Rejected)
+{
+    <div class="alert alert-danger"><i class="bi bi-person-x"></i> <b>Your profile photo was rejected by the admin.</b> @Model.PhotoRejectReason<br />Please upload a clear photo of your face. Your account cannot be approved until the photo is verified.</div>
+}
+else if (Model.PhotoStatus == PhotoStatus.Pending)
+{
+    <div class="alert alert-warning py-2 small"><i class="bi bi-hourglass-split"></i> Your profile photo is waiting for admin verification (it must clearly show your face).</div>
+}
 <div class="row g-4">
     <div class="col-lg-7">
         <form asp-action="Profile" method="post" enctype="multipart/form-data" class="card-soft p-4" novalidate>
@@ -28,12 +36,17 @@
                 <div class="col-md-6"><label asp-for="Phone" class="form-label"></label><input asp-for="Phone" class="form-control" /><span asp-validation-for="Phone" class="text-danger"></span></div>
                 <div class="col-md-6">
                     <label asp-for="CategoryId" class="form-label"></label>
-                    <select asp-for="CategoryId" asp-items="ViewBag.Categories" class="form-select"><option value="">-- Select --</option></select>
+                    <select asp-for="CategoryId" asp-items="ViewBag.Categories" class="form-select" data-others="@ViewBag.OthersId"><option value="">-- Select --</option></select>
                     <span asp-validation-for="CategoryId" class="text-danger"></span>
+                </div>
+                <div class="col-md-6" id="customSpecialtyBox">
+                    <label asp-for="CustomSpecialty" class="form-label"></label>
+                    <input asp-for="CustomSpecialty" class="form-control" maxlength="50" placeholder="e.g. Interior Design Consulting" />
+                    <span asp-validation-for="CustomSpecialty" class="text-danger"></span>
                 </div>
                 <div class="col-md-6"><label asp-for="Title" class="form-label"></label><input asp-for="Title" class="form-control" /><span asp-validation-for="Title" class="text-danger"></span></div>
                 <div class="col-md-8"><label asp-for="Qualification" class="form-label"></label><input asp-for="Qualification" class="form-control" /><span asp-validation-for="Qualification" class="text-danger"></span></div>
-                <div class="col-md-4"><label asp-for="YearsExperience" class="form-label"></label><input asp-for="YearsExperience" class="form-control" /><span asp-validation-for="YearsExperience" class="text-danger"></span></div>
+                <div class="col-md-4"><label asp-for="YearsExperience" class="form-label"></label><input asp-for="YearsExperience" type="number" class="form-control" min="1" max="60" step="1" /><span asp-validation-for="YearsExperience" class="text-danger"></span></div>
                 <div class="col-12">
                     <label asp-for="Bio" class="form-label"></label>
                     <textarea asp-for="Bio" class="form-control" rows="5" maxlength="1000"></textarea>
@@ -42,7 +55,7 @@
                 <div class="col-12">
                     <label asp-for="OfficeAddress" class="form-label"></label>
                     <div class="input-group">
-                        <input asp-for="OfficeAddress" class="form-control" placeholder="Search an address or click on the map" />
+                        <input asp-for="OfficeAddress" class="form-control" maxlength="200" placeholder="Search an address or click on the map" />
                         <button type="button" class="btn btn-outline-secondary" id="findAddr" title="Find on map"><i class="bi bi-search"></i></button>
                         <button type="button" class="btn btn-outline-secondary" id="myLoc" title="Use my current location"><i class="bi bi-crosshair"></i></button>
                     </div>
@@ -104,6 +117,7 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/photo-editor.js" asp-append-version="true"></script>
+    <partial name="_SpecialtyScript" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
         // ---------------- Bio character counter
@@ -114,41 +128,76 @@
         // ---------------- Map location picker (Leaflet + OpenStreetMap, geocoding with Nominatim)
         (function () {
             const lat = document.getElementById('Latitude'), lng = document.getElementById('Longitude');
+            const addr = document.getElementById('OfficeAddress');
+            const ADDRESS_MAX = 200;                 // same as [MaxLength(200)] on OfficeAddress
             const start = lat.value ? [+lat.value, +lng.value] : [3.1390, 101.6869];   // default: Kuala Lumpur
             const map = L.map('map').setView(start, lat.value ? 15 : 11);
             L.tileLayer('/map/tile/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors' }).addTo(map);
             let marker = null;
-            function place(p, zoom) {
+
+            // ---- Is the user typing in the address box right now? Then never overwrite it.
+            let lastTyped = 0;
+            addr.addEventListener('input', () => lastTyped = Date.now());
+            const typing = () => document.activeElement === addr && Date.now() - lastTyped < 4000;
+
+            // ---- Reverse geocoding: pin position -> address text (server endpoint /map/reverse, Malaysia only)
+            let reverseRun = 0;
+            async function fillAddress(ll) {
+                const run = ++reverseRun;                    // only the latest pin move may write the address
+                addr.classList.add('is-loading');
+                try {
+                    const r = await fetch(`/map/reverse?lat=${ll.lat.toFixed(6)}&lon=${ll.lng.toFixed(6)}`);
+                    if (run !== reverseRun) return;
+                    const d = r.ok ? await r.json() : null;
+                    if (!d || !d.ok) {
+                        app.toast(d?.message || 'Could not find the address for this location. Please type it in.', { type: 'warning', icon: 'bi-geo' });
+                        return;
+                    }
+                    if (typing()) return;                    // the user started typing meanwhile
+                    addr.value = d.address.slice(0, ADDRESS_MAX);
+                    addr.dispatchEvent(new Event('change', { bubbles: true }));
+                    if (window.jQuery) $(addr).valid?.();
+                } catch {
+                    if (run === reverseRun) app.toast('Address lookup is unavailable right now. Please type the address.', { type: 'danger', icon: 'bi-wifi-off' });
+                } finally {
+                    if (run === reverseRun) addr.classList.remove('is-loading');
+                }
+            }
+
+            // lookup = true when the pin was moved on the map (click / drag / my location)
+            function place(p, zoom, lookup) {
                 if (!marker) {
                     marker = L.marker(p, { draggable: true }).addTo(map);
-                    marker.on('dragend', () => place(marker.getLatLng()));
+                    marker.on('dragend', () => place(marker.getLatLng(), null, true));
                 }
                 marker.setLatLng(p);
                 const ll = L.latLng(p);
                 lat.value = ll.lat.toFixed(6);
                 lng.value = ll.lng.toFixed(6);
                 if (zoom) map.setView(p, zoom);
+                if (lookup) fillAddress(ll);
             }
             if (lat.value) place(start);
-            map.on('click', e => place(e.latlng));
+            map.on('click', e => place(e.latlng, null, true));
 
             document.getElementById('findAddr').addEventListener('click', async () => {
-                const q = document.getElementById('OfficeAddress').value.trim();
+                const q = addr.value.trim();
                 if (!q) return;
                 try {
                     const r = await fetch('/map/search?q=' + encodeURIComponent(q));
                     if (!r.ok) throw new Error();
                     const d = await r.json();
-                    if (d.length) place([+d[0].lat, +d[0].lon], 16);
+                    if (d.length) place([+d[0].lat, +d[0].lon], 16);      // typed address is kept as it is
                     else app.toast('Address not found. Click on the map instead.', { type: 'warning', icon: 'bi-geo' });
                 } catch { app.toast('Address search is unavailable.', { type: 'danger' }); }
             });
             document.getElementById('myLoc').addEventListener('click', () => {
-                navigator.geolocation?.getCurrentPosition(p => place([p.coords.latitude, p.coords.longitude], 16),
+                navigator.geolocation?.getCurrentPosition(p => place([p.coords.latitude, p.coords.longitude], 16, true),
                     () => app.toast('Unable to get your location.', { type: 'danger' }));
             });
             document.getElementById('clearLoc').addEventListener('click', e => {
                 e.preventDefault();
+                reverseRun++;
                 marker?.remove(); marker = null; lat.value = ''; lng.value = '';
             });
         })();

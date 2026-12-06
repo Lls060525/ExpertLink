@@ -82,8 +82,18 @@ builder.Services.AddScoped<Helper>();
 builder.Services.AddScoped<EmailService>();
 builder.Services.AddScoped<SlotService>();
 builder.Services.AddScoped<StripeService>();
+builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<AuditService>();
+builder.Services.AddScoped<FavouriteService>();
+builder.Services.AddScoped<VoucherService>();
+builder.Services.AddScoped<CalendarService>();
+builder.Services.AddScoped<ConductService>();
+builder.Services.AddHostedService<ReminderService>();   // e-mail reminders (runs every minute)
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddSingleton<CaptchaService>();
+
+// PDF reports (QuestPDF) - free Community licence for students / small businesses
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
 var app = builder.Build();
 
@@ -96,10 +106,17 @@ using (var scope = app.Services.CreateScope())
         db.Database.Migrate();
         var hp = scope.ServiceProvider.GetRequiredService<Helper>();
         DbSeeder.Seed(db, hp);
+        DbSeeder.SeedVouchers(db);
     }
 }
 
 app.UseForwardedHeaders();
+// Remember the site address for links in background e-mails (reminders)
+app.Use((ctx, next) =>
+{
+    ReminderService.BaseUrl = $"{ctx.Request.Scheme}://{ctx.Request.Host}{ctx.Request.PathBase}";
+    return next();
+});
 
 if (!app.Environment.IsDevelopment())
 {

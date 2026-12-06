@@ -19,6 +19,12 @@ public class BookVM
     [MaxLength(500), Display(Name = "What would you like to discuss?")]
     public string? Concern { get; set; }
 
+    // 1 or 2 sessions back-to-back in one continuous block (one payment)
+    [Range(1, MaxSessions, ErrorMessage = "You can book 1 or 2 sessions at a time."), Display(Name = "Sessions")]
+    public int Sessions { get; set; } = 1;
+
+    public const int MaxSessions = 2;
+
     [BindNever]
     public Service? Service { get; set; }
 }
@@ -69,6 +75,9 @@ public class PaymentVM : IValidatableObject
 
     [RegularExpression(@"^01\d{8,9}$", ErrorMessage = "Enter a valid phone number, e.g. 0123456789."), Display(Name = "E-Wallet Phone No.")]
     public string? WalletPhone { get; set; }
+
+    [MaxLength(20), Display(Name = "Voucher Code")]
+    public string? VoucherCode { get; set; }
 
     [BindNever]
     public Appointment? Appointment { get; set; }

@@ -27,6 +27,7 @@ public static class DisplayExtensions
         AppointmentStatus.Cancelled => "text-bg-secondary",
         AppointmentStatus.Rejected => "text-bg-danger",
         AppointmentStatus.NoShow => "text-bg-dark",
+        AppointmentStatus.ConsultantNoShow => "text-bg-danger",
         _ => "text-bg-light"
     };
 
@@ -34,8 +35,27 @@ public static class DisplayExtensions
     {
         AppointmentStatus.CheckedIn => "Checked In",
         AppointmentStatus.NoShow => "No Show",
+        AppointmentStatus.ConsultantNoShow => "Consultant No-Show",
         _ => s.ToString()
     };
 
     public static string Time12(this TimeOnly t) => t.ToString("h:mm tt");
+
+    public static string Badge(this ReportStatus s) => s switch
+    {
+        ReportStatus.Open => "text-bg-warning",
+        ReportStatus.Resolved => "text-bg-success",
+        _ => "text-bg-secondary"
+    };
+
+    public static string Badge(this PhotoStatus s) => s switch
+    {
+        PhotoStatus.Approved => "text-bg-success",
+        PhotoStatus.Rejected => "text-bg-danger",
+        _ => "text-bg-warning"
+    };
+
+    // "60 min", "2 x 60 min" for back-to-back bookings
+    public static string DurationText(this Appointment a) =>
+        a.Sessions > 1 ? $"{a.Sessions} x {a.Service.DurationMinutes} min" : $"{a.TotalMinutes} min";
 }

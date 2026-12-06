@@ -13,6 +13,17 @@
         <div class="col-lg-8">
             <div class="card-soft p-4 mb-4">
                 <h5 class="fw-bold mb-3"><span class="step-num me-2">1</span> Choose date &amp; time</h5>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <label asp-for="Sessions" class="form-label mb-0 fw-semibold">Number of sessions</label>
+                    <select asp-for="Sessions" class="form-select form-select-sm w-auto" data-fee="@s.Fee.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-minutes="@s.DurationMinutes">
+                        @for (int n = 1; n <= BookVM.MaxSessions; n++)
+                        {
+                            <option value="@n">@(n > 1 ? $"{n} sessions back-to-back" : "1 session") (@(n * s.DurationMinutes) min)</option>
+                        }
+                    </select>
+                    <span class="small text-muted">Book up to @BookVM.MaxSessions sessions in one continuous block, paid once.</span>
+                </div>
+                <span asp-validation-for="Sessions" class="text-danger d-block"></span>
                 <partial name="_SlotPicker" model="s.Id" />
                 <span asp-validation-for="Date" class="text-danger d-block"></span>
                 <span asp-validation-for="StartTime" class="text-danger d-block"></span>
@@ -49,10 +60,11 @@
                     <div><b>@s.Consultant.Name</b><div class="small text-muted">@s.Consultant.Title</div></div>
                 </div>
                 <div class="summary-row"><span class="text-muted">Service</span><b class="text-end">@s.Name</b></div>
-                <div class="summary-row"><span class="text-muted">Duration</span><b>@s.DurationMinutes min</b></div>
+                <div class="summary-row"><span class="text-muted">Duration</span><b id="sumDuration">@(Model.Sessions * s.DurationMinutes) min</b></div>
+                <div class="summary-row"><span class="text-muted">Sessions</span><b id="sumSessions">@Model.Sessions x @Helper.Money(s.Fee)</b></div>
                 <div class="summary-row"><span class="text-muted">Date</span><b id="sumDate" class="text-end">-</b></div>
                 <div class="summary-row"><span class="text-muted">Time</span><b id="sumTime">-</b></div>
-                <div class="summary-row fs-5"><span>Total</span><b class="text-primary">@Helper.Money(s.Fee)</b></div>
+                <div class="summary-row fs-5"><span>Total</span><b class="text-primary" id="sumTotal">@Helper.Money(s.Fee * Model.Sessions)</b></div>
                 <button class="btn btn-primary w-100 mt-3 py-2" id="bookBtn" disabled><i class="bi bi-lock"></i> Continue to Payment</button>
                 <div class="small text-muted mt-2 text-center"><i class="bi bi-info-circle"></i> Free cancellation up to @BookingController.FreeCancelHours hours before.</div>
             </div>
@@ -62,4 +74,20 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/slot-picker.js" asp-append-version="true"></script>
+    <script>
+        // Summary: duration and total follow the number of back-to-back sessions
+        (function () {
+            const sel = document.getElementById('Sessions');
+            const fee = +sel.dataset.fee, mins = +sel.dataset.minutes;
+            const money = n => 'RM ' + n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const sync = () => {
+                const n = +sel.value || 1;
+                document.getElementById('sumDuration').textContent = `${n * mins} min`;
+                document.getElementById('sumSessions').textContent = `${n} x ${money(fee)}`;
+                document.getElementById('sumTotal').textContent = money(n * fee);
+            };
+            sel.addEventListener('change', sync);
+            sync();
+        })();
+    </script>
 }
