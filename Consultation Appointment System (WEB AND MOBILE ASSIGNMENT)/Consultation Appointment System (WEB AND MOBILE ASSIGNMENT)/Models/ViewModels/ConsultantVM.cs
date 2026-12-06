@@ -25,11 +25,20 @@ public class ConsultantProfileVM
     [Required, MaxLength(200)]
     public string Qualification { get; set; } = "";
 
-    [Range(0, 60), Display(Name = "Years of Experience")]
-    public int YearsExperience { get; set; }
+    [Required(ErrorMessage = "Please enter your years of experience.")]
+    [Range(1, 60, ErrorMessage = "Years of experience must be between 1 and 60."), Display(Name = "Years of Experience")]
+    public int? YearsExperience { get; set; }
 
     [Required(ErrorMessage = "Please select your specialty."), Display(Name = "Specialty")]
     public int? CategoryId { get; set; }
+
+    [MaxLength(50), Display(Name = "Your Specialty")]
+    [RegularExpression(@"^[A-Za-z0-9][A-Za-z0-9 &,.'()\-\/]*$", ErrorMessage = "Specialty may only contain letters, digits, spaces and & , . ' ( ) - /")]
+    public string? CustomSpecialty { get; set; }
+
+    // Shown on the profile page (admin verification of the photo)
+    public PhotoStatus PhotoStatus { get; set; }
+    public string? PhotoRejectReason { get; set; }
 
     [MaxLength(200), Display(Name = "Office Address")]
     public string? OfficeAddress { get; set; }
@@ -54,7 +63,7 @@ public class ServiceVM : IValidatableObject
     [MaxLength(500)]
     public string? Description { get; set; }
 
-    [Required, Range(15, 240), Display(Name = "Duration (minutes)")]
+    [Required, Range(Service.MinInstantMinutes, Service.MaxMinutes), Display(Name = "Duration (minutes)")]
     public int? DurationMinutes { get; set; } = 60;
 
     [Required, Range(typeof(decimal), "0", "10000", ErrorMessage = "Fee must be between RM 0 and RM 10,000."), Display(Name = "Fee (RM)")]
@@ -70,12 +79,19 @@ public class ServiceVM : IValidatableObject
     [Display(Name = "Active")]
     public bool IsActive { get; set; } = true;
 
+    [Display(Name = "Offer as \"Pay & Consult Now\" (instant online session)")]
+    public bool AllowInstant { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (!AllowOnline && !AllowInPerson)
             yield return new ValidationResult("Select at least one consultation mode.", [nameof(AllowOnline)]);
         if (DurationMinutes % 15 != 0)
             yield return new ValidationResult("Duration must be in multiples of 15 minutes.", [nameof(DurationMinutes)]);
+        if (!AllowInstant && DurationMinutes < Service.MinMinutes)
+            yield return new ValidationResult($"A normal (scheduled) session must be at least {Service.MinMinutes} minutes. Only \"Pay & Consult Now\" services can be shorter.", [nameof(DurationMinutes)]);
+        if (AllowInstant && !AllowOnline)
+            yield return new ValidationResult("\"Pay & Consult Now\" sessions take place online, so the Online mode must be enabled.", [nameof(AllowInstant)]);
     }
 }
 
@@ -105,16 +121,43 @@ public class AvailabilityRowVM : IValidatableObject
 
 public class AvailabilityVM
 {
+    public static readonly int[] BufferChoices = [0, 5, 10, 15, 30, 60];
+
     public List<AvailabilityRowVM> Rows { get; set; } = [];
+
+    // Gap required between bookings (only affects new bookings)
+    [Display(Name = "Buffer time between bookings")]
+    public int BufferMinutes { get; set; }
 }
 
-public class TimeOffVM
+public class TimeOffVM : IValidatableObject
 {
     [Required, FutureDate(365), Display(Name = "Date")]
     public DateOnly? Date { get; set; }
 
+    // true = the whole day; false = only StartTime - EndTime on that date
+    [Display(Name = "Whole day")]
+    public bool WholeDay { get; set; } = true;
+
+    [Display(Name = "From")]
+    public TimeOnly? StartTime { get; set; }
+
+    [Display(Name = "To")]
+    public TimeOnly? EndTime { get; set; }
+
     [MaxLength(200)]
     public string? Reason { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (WholeDay) yield break;
+        if (StartTime == null) yield return new ValidationResult("Please enter the start time.", [nameof(StartTime)]);
+        if (EndTime == null) yield return new ValidationResult("Please enter the end time.", [nameof(EndTime)]);
+        if (StartTime != null && EndTime != null && EndTime <= StartTime)
+            yield return new ValidationResult("End time must be later than the start time.", [nameof(EndTime)]);
+        if (StartTime != null && Date != null && Date == DateOnly.FromDateTime(DateTime.Now) && EndTime != null && EndTime <= TimeOnly.FromDateTime(DateTime.Now))
+            yield return new ValidationResult("This time range has already passed.", [nameof(EndTime)]);
+    }
 }
 
 // Card data for the public consultant directory (projection)

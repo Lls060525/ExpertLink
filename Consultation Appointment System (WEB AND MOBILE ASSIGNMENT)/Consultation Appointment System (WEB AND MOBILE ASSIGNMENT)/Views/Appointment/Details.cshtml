@@ -10,8 +10,13 @@
     var now = DateTime.Now;
     bool paid = a.Payment != null;
     bool active = a.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed;
-    bool canReschedule = isClient && paid && active && a.StartDateTime >= now.AddHours(BookingController.FreeCancelHours) && a.RescheduleCount < BookingController.MaxReschedules;
-    bool fullRefund = a.StartDateTime >= now.AddHours(BookingController.FreeCancelHours);
+    bool canReschedule = isClient && paid && active && !a.IsInstant && a.StartDateTime >= now.AddHours(BookingController.FreeCancelHours) && a.RescheduleCount < BookingController.MaxReschedules;
+    bool fullRefund = a.IsInstant ? a.ConsultantJoinedAt == null : a.StartDateTime >= now.AddHours(BookingController.FreeCancelHours);
+    bool online = a.Mode == ConsultationMode.Online;
+    bool canJoin = !User.IsInRole("Admin") && AppointmentController.CanJoin(a, now);
+    bool canReportNoShow = isClient && AppointmentController.CanReportConsultantNoShow(a, now);
+    DateTime? noShowFrom = AppointmentController.NoShowReportFrom(a);
+    var reports = (List<SessionReport>)ViewBag.Reports;
     bool showTicket = paid && a.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed or AppointmentStatus.CheckedIn;
     bool started = a.StartDateTime <= now;
     bool canCalendar = paid && a.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed or AppointmentStatus.CheckedIn;
@@ -21,7 +26,10 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
     <div>
         <h2 class="page-title mb-0">@a.Service.Name</h2>
-        <div class="text-muted">@a.Reference · booked @a.CreatedAt.ToString("d MMM yyyy, h:mm tt")</div>
+        <div class="text-muted">@a.Reference · booked @a.CreatedAt.ToString("d MMM yyyy, h:mm tt")
+            @if (a.IsInstant) { <span class="badge text-bg-warning ms-1"><i class="bi bi-lightning-charge-fill"></i> Pay &amp; Consult Now</span> }
+            @if (a.Sessions > 1) { <span class="badge text-bg-info ms-1">@a.Sessions sessions back-to-back</span> }
+        </div>
     </div>
     <div class="fs-5"><partial name="_StatusBadge" model="a.Status" /></div>
 </div>
@@ -34,7 +42,7 @@
                 <div class="col-sm-6">
                     <div class="small text-muted">Date &amp; time</div>
                     <div class="fw-bold">@a.Date.ToString("dddd, d MMMM yyyy")</div>
-                    <div>@a.StartTime.Time12() - @a.EndTime.Time12() <span class="text-muted">(@a.Service.DurationMinutes min)</span></div>
+                    <div>@a.StartTime.Time12() - @a.EndTime.Time12() <span class="text-muted">(@a.DurationText())</span></div>
                 </div>
                 <div class="col-sm-6">
                     <div class="small text-muted">Mode</div>
@@ -43,9 +51,23 @@
                     {
                         <div class="small">@a.Consultant.OfficeAddress</div>
                     }
-                    @if (a.MeetingLink != null && a.Status is AppointmentStatus.Confirmed or AppointmentStatus.CheckedIn)
+                    @if (canJoin)
                     {
-                        <a href="@a.MeetingLink" target="_blank" rel="noopener" class="btn btn-sm btn-primary mt-1"><i class="bi bi-camera-video"></i> Join Meeting</a>
+                        @* Join is recorded (no-show tracking) and then the meeting link opens *@
+                        <form asp-action="Join" asp-route-id="@a.Id" method="post" target="_blank" class="d-inline" data-no-lock>
+                            <button class="btn btn-sm btn-primary mt-1"><i class="bi bi-camera-video"></i> Join Session</button>
+                        </form>
+                    }
+                    else if (online && a.MeetingLink != null && a.Status is AppointmentStatus.Confirmed or AppointmentStatus.CheckedIn && now < a.StartDateTime.AddMinutes(-AppointmentController.JoinEarlyMinutes))
+                    {
+                        <div class="small text-muted mt-1"><i class="bi bi-clock"></i> Join opens at @a.StartDateTime.AddMinutes(-AppointmentController.JoinEarlyMinutes).ToString("d MMM, h:mm tt")</div>
+                    }
+                    @if (online && paid && (a.ClientJoinedAt != null || a.ConsultantJoinedAt != null || a.Status is AppointmentStatus.Confirmed or AppointmentStatus.CheckedIn))
+                    {
+                        <div class="small mt-1">
+                            <div><i class="bi @(a.ClientJoinedAt != null ? "bi-check-circle-fill text-success" : "bi-circle text-muted")"></i> Client @(a.ClientJoinedAt != null ? "joined " + a.ClientJoinedAt.Value.ToString("h:mm tt") : "not joined yet")</div>
+                            <div><i class="bi @(a.ConsultantJoinedAt != null ? "bi-check-circle-fill text-success" : "bi-circle text-muted")"></i> Consultant @(a.ConsultantJoinedAt != null ? "joined " + a.ConsultantJoinedAt.Value.ToString("h:mm tt") : "not joined yet")</div>
+                        </div>
                     }
                 </div>
                 <div class="col-sm-6">
@@ -96,7 +118,7 @@
                 @if (a.CancelReason != null)
                 {
                     <div class="col-12">
-                        <div class="alert alert-secondary mb-0 small"><b>@(a.Status == AppointmentStatus.Rejected ? "Rejected" : "Cancelled"):</b> @a.CancelReason</div>
+                        <div class="alert alert-secondary mb-0 small"><b>@(a.Status == AppointmentStatus.Rejected ? "Rejected" : a.Status == AppointmentStatus.ConsultantNoShow ? "Consultant no-show" : "Cancelled"):</b> @a.CancelReason</div>
                     </div>
                 }
                 @if (a.SessionNotes != null)
@@ -135,10 +157,43 @@
                     {
                         <a asp-controller="Consultants" asp-action="Details" asp-route-id="@a.ConsultantId" class="btn btn-outline-primary"><i class="bi bi-arrow-repeat"></i> Book Again</a>
                     }
+                    @if (canReportNoShow)
+                    {
+                        <form asp-action="ReportNoShow" method="post" data-confirm="Report that @a.Consultant.Name did not join this session? You will get a full refund of @Helper.Money(a.Payment?.Amount ?? a.Fee).">
+                            <input type="hidden" name="id" value="@a.Id" />
+                            <button class="btn btn-danger"><i class="bi bi-person-x"></i> Consultant didn't show up</button>
+                        </form>
+                    }
+                    @if (paid)
+                    {
+                        <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#problemModal"><i class="bi bi-flag"></i> Report a problem</button>
+                    }
                 </div>
-                @if (active && paid)
+                @if (active && paid && a.IsInstant)
                 {
-                    <p class="small text-muted mt-2 mb-0"><i class="bi bi-info-circle"></i> Free cancellation and rescheduling until @a.StartDateTime.AddHours(-BookingController.FreeCancelHours).ToString("d MMM, h:mm tt").</p>
+                    <p class="small text-muted mt-2 mb-0"><i class="bi bi-info-circle"></i> Pay &amp; Consult Now: cancel before the consultant joins for a full refund.@(noShowFrom != null && a.ConsultantJoinedAt == null && now < noShowFrom ? $" If the consultant has not joined by {noShowFrom:h:mm tt}, you can report a no-show for a full refund." : "")</p>
+                }
+                else if (active && paid)
+                {
+                    <p class="small text-muted mt-2 mb-0"><i class="bi bi-info-circle"></i> Free cancellation and rescheduling until @a.StartDateTime.AddHours(-BookingController.FreeCancelHours).ToString("d MMM, h:mm tt").
+                        @if (online && noShowFrom != null && a.ConsultantJoinedAt == null && now < noShowFrom && now > a.StartDateTime.AddHours(-1))
+                        {
+                            <span>If the consultant has not joined by @noShowFrom.Value.ToString("h:mm tt"), you can report a no-show for a full refund.</span>
+                        }
+                    </p>
+                }
+                @if (reports.Count > 0)
+                {
+                    <hr />
+                    <h6 class="fw-bold small mb-2">Your reports</h6>
+                    @foreach (var r in reports)
+                    {
+                        <div class="small border rounded p-2 mb-2">
+                            <b>@r.Reference</b> <span class="badge @r.Status.Badge()">@r.Status</span> <span class="text-muted">· @r.CreatedAt.ToString("d MMM, h:mm tt")</span>
+                            <div style="white-space:pre-line">@r.Reason</div>
+                            @if (r.AdminNote != null) { <div class="text-muted"><b>ExpertLink:</b> @r.AdminNote</div> }
+                        </div>
+                    }
                 }
             </div>
 
@@ -213,6 +268,10 @@
                 {
                     <p class="small text-muted mt-2 mb-0"><i class="bi bi-info-circle"></i> You can mark the session as completed once it has started.</p>
                 }
+                @if (online && paid && a.ConsultantJoinedAt == null && a.Status == AppointmentStatus.Confirmed && noShowFrom != null)
+                {
+                    <div class="alert alert-warning small mt-2 mb-0"><i class="bi bi-exclamation-triangle"></i> Press <b>Join Session</b> to start the call. If you have not joined by <b>@noShowFrom.Value.ToString("h:mm tt")</b>, the client can report a no-show: they get a full refund and you get a no-show strike.</div>
+                }
             </div>
             if (a.Review != null)
             {
@@ -230,7 +289,7 @@
             <ul class="timeline">
                 <li class="done"><b>Booked</b> <span class="small text-muted">@a.CreatedAt.ToString("d MMM, h:mm tt")</span></li>
                 <li class="@Step(paid)"><b>Paid</b> <span class="small text-muted">@(a.Payment?.PaidAt.ToString("d MMM, h:mm tt"))</span></li>
-                @if (a.Status is AppointmentStatus.Cancelled or AppointmentStatus.Rejected)
+                @if (a.Status is AppointmentStatus.Cancelled or AppointmentStatus.Rejected or AppointmentStatus.ConsultantNoShow)
                 {
                     <li class="done"><b class="text-danger">@a.Status.Text()</b> @if (a.Payment?.Status == PaymentStatus.Refunded) { <span class="small text-muted">· refunded</span> }</li>
                 }
@@ -296,6 +355,23 @@
 </div>
 
 <!-- ===================== Modals ===================== -->
+@if (isClient && paid)
+{
+    <div class="modal fade" id="problemModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <form asp-action="ReportProblem" method="post" class="modal-content">
+                <div class="modal-header"><h5 class="modal-title"><i class="bi bi-flag"></i> Report a problem</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <input type="hidden" name="AppointmentId" value="@a.Id" />
+                    <p class="small text-muted">Tell the ExpertLink admin what went wrong with @a.Reference (e.g. the consultant left early, the meeting link did not work, unprofessional behaviour). You will get a report reference like <b>@SessionReport.FormatReference(12)</b>.</p>
+                    <label class="form-label" for="problemReason">What happened?</label>
+                    <textarea name="Reason" id="problemReason" class="form-control" rows="4" minlength="10" maxlength="1000" required></textarea>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-primary"><i class="bi bi-send"></i> Send Report</button></div>
+            </form>
+        </div>
+    </div>
+}
 @if (isClient && active)
 {
     <div class="modal fade" id="cancelModal" tabindex="-1">
@@ -308,6 +384,7 @@
                     {
                         <div class="alert @(fullRefund ? "alert-success" : "alert-warning") small">
                             @if (fullRefund) { <span><i class="bi bi-check-circle"></i> You will receive a <b>full refund of @Helper.Money(a.Payment?.Amount ?? a.Fee)</b>.</span> }
+                            else if (a.IsInstant) { <span><i class="bi bi-exclamation-triangle"></i> The consultant has already joined this session. <b>No refund</b> will be given.</span> }
                             else { <span><i class="bi bi-exclamation-triangle"></i> This session starts in less than @BookingController.FreeCancelHours hours. <b>No refund</b> will be given.</span> }
                         </div>
                     }

@@ -77,6 +77,7 @@ public static class DbSeeder
             "Coaching first-time managers on leadership, communication and team building.", null, null, null,
             [("Leadership Coaching", 60, 130m, true, false)]);
         pending.IsApproved = false;
+        pending.PhotoStatus = PhotoStatus.Pending;
         pending.CreatedAt = now.AddDays(-2);
         db.Consultants.Add(pending);
 
@@ -252,14 +253,16 @@ public static class DbSeeder
             Name = name, Email = email, Phone = "012-" + (1000000 + Math.Abs(name.Length * 7919 + years * 104729) % 9000000),
             Category = cat, Title = title, Qualification = qual, YearsExperience = years, Bio = bio,
             OfficeAddress = address, Latitude = lat, Longitude = lng, IsApproved = true,
+            PhotoStatus = PhotoStatus.Approved,
             CreatedAt = DateTime.Now.AddMonths(-7)
         };
         foreach (var s in services)
         {
             c.Services.Add(new Service
             {
-                Name = s.Name, DurationMinutes = s.Minutes, Fee = s.Fee, AllowOnline = s.Online, AllowInPerson = s.InPerson,
-                Description = $"A {s.Minutes}-minute session: {s.Name.ToLower()} with {name}."
+                // Normal (scheduled) services are at least 60 minutes long
+                Name = s.Name, DurationMinutes = Math.Max(s.Minutes, Service.MinMinutes), Fee = s.Fee, AllowOnline = s.Online, AllowInPerson = s.InPerson,
+                Description = $"A {Math.Max(s.Minutes, Service.MinMinutes)}-minute session: {s.Name.ToLower()} with {name}."
             });
         }
         // Mon-Fri 09:00-12:00 and 14:00-17:00, Saturday morning for some

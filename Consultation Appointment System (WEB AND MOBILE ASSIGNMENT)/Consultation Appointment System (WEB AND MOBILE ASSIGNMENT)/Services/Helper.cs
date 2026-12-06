@@ -102,6 +102,48 @@ public class Helper(IWebHostEnvironment en, IHttpContextAccessor ct)
         return $"/uploads/{folder}/{file}";
     }
 
+    // -------------------------------------------------------------------
+    // Temporary photo: when a registration form fails validation, the photo the
+    // user already chose is saved here so it is not lost when the form reloads.
+    // -------------------------------------------------------------------
+    private static readonly Regex TempName = new(@"^[a-f0-9]{32}\.jpg$");
+
+    public string SaveTempPhoto(IFormFile f)
+    {
+        CleanTempPhotos();
+        var url = SavePhoto(f, "temp");
+        return Path.GetFileName(url);
+    }
+
+    public bool TempPhotoExists(string? name) =>
+        name != null && TempName.IsMatch(name) && File.Exists(Path.Combine(en.WebRootPath, "uploads", "temp", name));
+
+    public static string? TempPhotoUrl(string? name) =>
+        name != null && TempName.IsMatch(name) ? $"/uploads/temp/{name}" : null;
+
+    // Moves a temporary photo into its final folder and returns the new URL
+    public string? PromoteTempPhoto(string? name, string folder)
+    {
+        if (!TempPhotoExists(name)) return null;
+        var dir = Path.Combine(en.WebRootPath, "uploads", folder);
+        Directory.CreateDirectory(dir);
+        File.Move(Path.Combine(en.WebRootPath, "uploads", "temp", name!), Path.Combine(dir, name!));
+        return $"/uploads/{folder}/{name}";
+    }
+
+    // Temporary photos older than one day are never going to be used
+    private void CleanTempPhotos()
+    {
+        try
+        {
+            var dir = new DirectoryInfo(Path.Combine(en.WebRootPath, "uploads", "temp"));
+            if (!dir.Exists) return;
+            foreach (var f in dir.GetFiles("*.jpg").Where(f => f.LastWriteTime < DateTime.Now.AddDays(-1)))
+                f.Delete();
+        }
+        catch (IOException) { }
+    }
+
     public void DeletePhoto(string? url)
     {
         if (string.IsNullOrEmpty(url) || !url.StartsWith("/uploads/")) return;

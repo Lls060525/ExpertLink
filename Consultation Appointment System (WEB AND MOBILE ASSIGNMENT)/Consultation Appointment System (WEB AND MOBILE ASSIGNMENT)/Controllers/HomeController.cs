@@ -23,8 +23,8 @@ public class HomeController(AppDbContext db, Helper hp) : Controller
             .Where(c => c.IsApproved && c.IsActive)
             .Select(c => new ConsultantCardVM
             {
-                Id = c.Id, Name = c.Name, Title = c.Title, PhotoURL = c.PhotoURL,
-                Category = c.Category!.Name, CategoryIcon = c.Category.Icon,
+                Id = c.Id, Name = c.Name, Title = c.Title, PhotoURL = c.PhotoStatus == PhotoStatus.Approved ? c.PhotoURL : null,
+                Category = c.CustomSpecialty ?? c.Category!.Name, CategoryIcon = c.Category.Icon,
                 YearsExperience = c.YearsExperience,
                 Rating = c.Appointments.Where(a => a.Review != null).Average(a => (double?)a.Review!.Rating) ?? 0,
                 ReviewCount = c.Appointments.Count(a => a.Review != null),

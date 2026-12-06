@@ -40,6 +40,26 @@
         if (150 >= (+min.value || 0)) text += `<div class="text-muted mt-1">Example: a RM 150.00 booking would cost <b>${money(150 - d)}</b>.</div>`;
         preview.innerHTML = text;
     }
+    // Start / end date may not be earlier than today. When editing, a past date that was not changed is allowed.
+    const pad = n => String(n).padStart(2, '0');
+    const now = new Date(), today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    function dateError(el, label) {
+        if (!el.value || el.value >= today || el.value === el.dataset.original) return '';
+        return `${label} cannot be earlier than today.`;
+    }
+    function checkDates() {
+        let ok = true;
+        [[start, 'Start date'], [end, 'End date']].forEach(([el, label]) => {
+            const msg = dateError(el, label);
+            const span = document.querySelector(`[data-valmsg-for="${el.name}"]`);
+            if (msg) { ok = false; el.classList.add('input-validation-error'); if (span) span.textContent = msg; }
+            else if (span && span.textContent.includes('earlier than today')) { span.textContent = ''; el.classList.remove('input-validation-error'); }
+        });
+        return ok;
+    }
+    [start, end].forEach(el => el.addEventListener('change', checkDates));
+    start.form.addEventListener('submit', e => { if (!checkDates()) e.preventDefault(); });
+
     [type, value, max, min, start, end, limit, per].forEach(el => el.addEventListener('input', update));
     type.addEventListener('change', update);
     update();

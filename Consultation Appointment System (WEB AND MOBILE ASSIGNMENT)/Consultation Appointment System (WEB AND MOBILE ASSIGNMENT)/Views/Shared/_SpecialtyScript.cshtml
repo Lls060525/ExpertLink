@@ -1,0 +1,19 @@
+@* Shows the "Your Specialty" text box only when "Others" is chosen in the specialty list *@
+<script>
+    $(function () {
+        const sel = document.getElementById('CategoryId'), box = document.getElementById('customSpecialtyBox');
+        if (!sel || !box) return;
+        const input = box.querySelector('input');
+        const hasValidator = () => !!(window.jQuery && $(input.form).data('validator'));
+        const sync = () => {
+            const others = sel.value !== '' && sel.value === sel.dataset.others;
+            box.classList.toggle('d-none', !others);
+            if (hasValidator()) {
+                if (others) $(input).rules('add', { required: true, messages: { required: 'Please type your specialty.' } });
+                else { $(input).rules('remove', 'required'); $(input).removeClass('input-validation-error'); }
+            }
+        };
+        sel.addEventListener('change', () => { sync(); if (!box.classList.contains('d-none')) input.focus(); });
+        sync();
+    });
+</script>

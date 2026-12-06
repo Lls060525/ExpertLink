@@ -11,6 +11,10 @@
 }
 <h2 class="page-title mb-1">Secure Payment</h2>
 <p class="text-muted">Booking <b>@a.Reference</b> · complete payment within <b id="countdown" data-expires="@expires.ToString("o")">--:--</b> to keep your slot.</p>
+@if (a.IsInstant)
+{
+    <div class="alert alert-warning"><i class="bi bi-lightning-charge-fill"></i> <b>Pay &amp; Consult Now:</b> your @a.Service.DurationMinutes-minute online session with @a.Consultant.Name starts as soon as the payment is completed. If the consultant does not join within @AppointmentController.InstantGraceMinutes minutes you can report it for a full refund.</div>
+}
 <div class="row g-4">
     <div class="col-lg-7 order-2 order-lg-1">
         @* ---------------- Available vouchers ---------------- *@
@@ -113,7 +117,11 @@
                 <div><b>@a.Consultant.Name</b><div class="small text-muted">@a.Service.Name</div></div>
             </div>
             <div class="summary-row"><span class="text-muted">Date</span><b>@a.Date.ToString("ddd, d MMM yyyy")</b></div>
-            <div class="summary-row"><span class="text-muted">Time</span><b>@a.StartTime.Time12() - @a.EndTime.Time12()</b></div>
+            <div class="summary-row"><span class="text-muted">Time</span><b>@(a.IsInstant ? $"Starts right after payment ({a.Service.DurationMinutes} min)" : $"{a.StartTime.Time12()} - {a.EndTime.Time12()}")</b></div>
+            @if (a.Sessions > 1)
+            {
+                <div class="summary-row"><span class="text-muted">Sessions</span><b>@a.Sessions x @Helper.Money(a.Fee / a.Sessions)</b></div>
+            }
             <div class="summary-row"><span class="text-muted">Mode</span><b><i class="bi @a.Mode.Icon()"></i> @a.Mode.Text()</b></div>
             <div class="summary-row"><span class="text-muted">Session fee</span><b>@Helper.Money(a.Fee)</b></div>
             <div class="summary-row text-success d-none" id="discountRow">

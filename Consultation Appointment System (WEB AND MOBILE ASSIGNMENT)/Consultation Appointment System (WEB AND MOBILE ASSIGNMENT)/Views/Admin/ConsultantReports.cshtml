@@ -1,0 +1,115 @@
+@model List<ConsultantSummaryVM>
+@{
+    ViewData["Title"] = "Consultant Reports";
+    DateOnly from = ViewBag.From, to = ViewBag.To;
+    var fromStr = from.ToString("yyyy-MM-dd");
+    var toStr = to.ToString("yyyy-MM-dd");
+    string sort = ViewBag.Sort;
+    int? categoryId = ViewBag.CategoryId;
+}
+<div class="mb-3">
+    <h2 class="page-title mb-0"><i class="bi bi-person-lines-fill text-primary"></i> Consultant Reports</h2>
+    <p class="text-muted mb-0">Performance of every consultant from <b>@from.ToString("d MMM yyyy")</b> to <b>@to.ToString("d MMM yyyy")</b> (by appointment date). Open a full report or download it as a PDF.</p>
+</div>
+
+<form method="get" class="card-soft p-3 mb-3 row g-2 align-items-end no-print" novalidate>
+    <div class="col-md-3">
+        <label class="form-label small mb-1" for="search">Consultant</label>
+        <input name="search" id="search" value="@ViewBag.Search" class="form-control" placeholder="Name or email" />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label small mb-1" for="categoryId">Specialty</label>
+        <select name="categoryId" id="categoryId" class="form-select" asp-items="ViewBag.Categories">
+            <option value="">All specialties</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="from">From</label>
+        <input type="date" name="from" id="from" value="@fromStr" class="form-control" data-range="from" />
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label small mb-1" for="to">To</label>
+        <input type="date" name="to" id="to" value="@toStr" class="form-control" data-range="to" data-range-max-days="366" />
+    </div>
+    <input type="hidden" name="sort" value="@sort" />
+    <div class="col-md-2 d-flex gap-1">
+        <button class="btn btn-primary flex-grow-1"><i class="bi bi-funnel"></i> Filter</button>
+        <a asp-action="ConsultantReports" class="btn btn-light" title="Clear"><i class="bi bi-x-lg"></i></a>
+    </div>
+    @if (ViewBag.RangeError is string err)
+    {
+        <div class="col-12"><div class="alert alert-warning py-2 small mb-0"><i class="bi bi-exclamation-triangle"></i> @err</div></div>
+    }
+</form>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Consultants</div><div class="value">@Model.Count</div></div></div>
+    <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Paid bookings</div><div class="value">@Model.Sum(r => r.Total)</div></div></div>
+    <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Completed sessions</div><div class="value">@Model.Sum(r => r.Completed)</div></div></div>
+    <div class="col-6 col-lg-3"><div class="card-soft stat-card"><div class="label">Revenue</div><div class="value">@Helper.Money(Model.Sum(r => r.Revenue))</div></div></div>
+</div>
+
+@{
+    string SortLink(string key, string label)
+    {
+        var url = Url.Action("ConsultantReports", new { categoryId, from = fromStr, to = toStr, search = (string?)ViewBag.Search, sort = key });
+        return $"<a href=\"{url}\" class=\"text-reset text-decoration-none\">{label}{(sort == key ? " <i class=\"bi bi-caret-down-fill small\"></i>" : "")}</a>";
+    }
+}
+<div class="card-soft">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th class="ps-3">@Html.Raw(SortLink("name", "Consultant"))</th>
+                    <th>Specialty</th>
+                    <th class="text-end">@Html.Raw(SortLink("sessions", "Bookings"))</th>
+                    <th class="text-end">@Html.Raw(SortLink("completed", "Completed"))</th>
+                    <th class="text-end">Cancelled</th>
+                    <th class="text-end">No-shows</th>
+                    <th class="text-end">Completion</th>
+                    <th class="text-end">@Html.Raw(SortLink("rating", "Rating"))</th>
+                    <th class="text-end">@Html.Raw(SortLink("revenue", "Revenue"))</th>
+                    <th class="pe-3"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="10"><div class="empty-state"><i class="bi bi-person-x"></i>No consultants match these filters.</div></td></tr>
+                }
+                @foreach (var r in Model)
+                {
+                    <tr class="@(r.IsActive ? "" : "opacity-50")">
+                        <td class="ps-3">
+                            <div class="d-flex align-items-center gap-2">
+                                <img src="@Helper.Avatar(r.PhotoURL)" class="avatar avatar-sm" alt="" />
+                                <div>
+                                    <a asp-action="UserDetail" asp-route-id="@r.Id"><b>@r.Name</b></a>
+                                    <div class="small">
+                                        @if (!r.IsActive) { <span class="badge text-bg-secondary">Inactive</span> }
+                                        else if (!r.IsApproved) { <span class="badge text-bg-warning">Pending</span> }
+                                        @if (r.Strikes > 0) { <span class="badge text-bg-danger">@r.Strikes strike(s)</span> }
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="small">@(r.Specialty ?? "-")</td>
+                        <td class="text-end">@r.Total</td>
+                        <td class="text-end">@r.Completed</td>
+                        <td class="text-end">@r.Cancelled</td>
+                        <td class="text-end @(r.NoShows > 0 ? "text-danger" : "")">@r.NoShows</td>
+                        <td class="text-end">@(r.Completed + r.Cancelled + r.NoShows == 0 ? "-" : r.CompletionRate.ToString("0") + "%")</td>
+                        <td class="text-end text-nowrap">@(r.Reviews == 0 ? "-" : $"{r.Rating:0.0}") @if (r.Reviews > 0) { <i class="bi bi-star-fill text-warning small"></i><div class="small text-muted">@r.Reviews review(s)</div> }</td>
+                        <td class="text-end fw-semibold">@Helper.Money(r.Revenue)</td>
+                        <td class="pe-3 text-nowrap text-end">
+                            <a asp-action="ConsultantReport" asp-route-id="@r.Id" asp-route-from="@fromStr" asp-route-to="@toStr" class="btn btn-sm btn-light" title="Full report"><i class="bi bi-file-earmark-bar-graph"></i> Report</a>
+                            <a asp-action="ConsultantReportPdf" asp-route-id="@r.Id" asp-route-from="@fromStr" asp-route-to="@toStr" asp-route-download="true" class="btn btn-sm btn-outline-primary" title="Download PDF"><i class="bi bi-download"></i> PDF</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+<p class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Bookings = paid appointments in the period. Revenue = payments kept (refunds excluded). No-shows include client no-shows and consultant no-shows.</p>

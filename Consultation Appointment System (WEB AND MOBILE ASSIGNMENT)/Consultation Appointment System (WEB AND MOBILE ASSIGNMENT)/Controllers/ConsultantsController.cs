@@ -29,6 +29,7 @@ public class ConsultantsController(AppDbContext db) : Controller
         {
             var s = vm.Search.Trim();
             q = q.Where(c => c.Name.Contains(s) || (c.Title != null && c.Title.Contains(s)) ||
+                             (c.CustomSpecialty != null && c.CustomSpecialty.Contains(s)) ||
                              (c.Bio != null && c.Bio.Contains(s)) || c.Services.Any(x => x.IsActive && x.Name.Contains(s)));
         }
         if (vm.CategoryId != null) q = q.Where(c => c.CategoryId == vm.CategoryId);
@@ -49,8 +50,8 @@ public class ConsultantsController(AppDbContext db) : Controller
                 id = c.Id,
                 name = c.Name,
                 title = c.Title,
-                photo = c.PhotoURL,
-                category = c.Category != null ? c.Category.Name : null,
+                photo = c.PhotoStatus == PhotoStatus.Approved ? c.PhotoURL : null,   // unverified photos are not shown publicly
+                category = c.CustomSpecialty ?? (c.Category != null ? c.Category.Name : null),
                 rating = c.Appointments.Where(a => a.Review != null).Average(a => (double?)a.Review!.Rating) ?? 0,
                 reviews = c.Appointments.Count(a => a.Review != null),
                 minFee = c.Services.Where(s => s.IsActive).Min(s => (decimal?)s.Fee),
@@ -84,8 +85,8 @@ public class ConsultantsController(AppDbContext db) : Controller
             Id = c.Id,
             Name = c.Name,
             Title = c.Title,
-            PhotoURL = c.PhotoURL,
-            Category = c.Category!.Name,
+            PhotoURL = c.PhotoStatus == PhotoStatus.Approved ? c.PhotoURL : null,   // unverified photos are not shown publicly
+            Category = c.CustomSpecialty ?? c.Category!.Name,
             CategoryIcon = c.Category.Icon,
             YearsExperience = c.YearsExperience,
             Rating = c.Appointments.Where(a => a.Review != null).Average(a => (double?)a.Review!.Rating) ?? 0,

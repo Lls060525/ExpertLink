@@ -1,0 +1,48 @@
+@model ReportData
+@{
+    var c = (Consultant)ViewBag.Consultant;
+    ViewData["Title"] = "Report - " + c.Name;
+    ViewData["Admin"] = false;
+    var fromStr = Model.From.ToString("yyyy-MM-dd");
+    var toStr = Model.To.ToString("yyyy-MM-dd");
+}
+<a asp-action="ConsultantReports" asp-route-from="@fromStr" asp-route-to="@toStr" class="small no-print"><i class="bi bi-arrow-left"></i> Back to consultant reports</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-3">
+    <div class="d-flex align-items-center gap-3">
+        <img src="@Helper.Avatar(c.PhotoURL)" class="avatar avatar-md" alt="" />
+        <div>
+            <h2 class="page-title mb-0">@c.Name</h2>
+            <p class="text-muted mb-0">Consultant performance report · <a asp-action="UserDetail" asp-route-id="@c.Id">account details</a></p>
+        </div>
+    </div>
+</div>
+<form method="get" asp-action="ConsultantReport" asp-route-id="@c.Id" class="card-soft p-3 mb-3 no-print">
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1" for="from">From</label>
+            <input type="date" name="from" id="from" value="@fromStr" class="form-control" required data-range="from" />
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small mb-1" for="to">To</label>
+            <input type="date" name="to" id="to" value="@toStr" class="form-control" required data-range="to" data-range-max-days="366" />
+        </div>
+        <div class="col-md-2 d-grid">
+            <button class="btn btn-primary"><i class="bi bi-arrow-repeat"></i> Update</button>
+        </div>
+        <div class="col-md-4 d-flex gap-2 justify-content-md-end">
+            <a class="btn btn-outline-primary flex-fill flex-md-grow-0" target="_blank"
+               asp-action="ConsultantReportPdf" asp-route-id="@c.Id" asp-route-from="@fromStr" asp-route-to="@toStr">
+                <i class="bi bi-file-earmark-pdf"></i> View PDF
+            </a>
+            <a class="btn btn-primary flex-fill flex-md-grow-0"
+               asp-action="ConsultantReportPdf" asp-route-id="@c.Id" asp-route-from="@fromStr" asp-route-to="@toStr" asp-route-download="true">
+                <i class="bi bi-download"></i> Download PDF
+            </a>
+        </div>
+    </div>
+    @if (ViewBag.RangeError is string err)
+    {
+        <div class="alert alert-warning py-2 small mt-2 mb-0"><i class="bi bi-exclamation-triangle"></i> @err</div>
+    }
+</form>
+<partial name="_ReportPreview" model="Model" />

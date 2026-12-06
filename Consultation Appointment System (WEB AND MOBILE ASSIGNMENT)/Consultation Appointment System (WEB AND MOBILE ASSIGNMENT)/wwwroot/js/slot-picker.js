@@ -2,6 +2,8 @@
 // Interactive on-screen calendar + time-slot picker (Booking / Reschedule)
 //   container: <div id="slotPicker" data-service-id data-exclude data-max-days>
 //   hidden inputs: #Date (yyyy-MM-dd) and #StartTime (HH:mm)
+//   optional <select id="Sessions">: 1 or 2 back-to-back sessions (one longer block);
+//   when rescheduling, data-sessions on the container gives the booking's sessions
 // ===========================================================================
 (function () {
     'use strict';
@@ -19,6 +21,8 @@
     const slotTitle = document.getElementById('slotTitle');
     const sumDate = document.getElementById('sumDate');
     const sumTime = document.getElementById('sumTime');
+    const sessionsEl = document.getElementById('Sessions');
+    const sessions = () => sessionsEl ? (+sessionsEl.value || 1) : (+(root.dataset.sessions || 1));
 
     const pad = n => String(n).padStart(2, '0');
     const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -34,7 +38,7 @@
         titleEl.textContent = view.toLocaleDateString('en-MY', { month: 'long', year: 'numeric' });
         renderCalendar(true);
         try {
-            const r = await fetch(`/Booking/Month?serviceId=${serviceId}&year=${view.getFullYear()}&month=${view.getMonth() + 1}&exclude=${exclude}`);
+            const r = await fetch(`/Booking/Month?serviceId=${serviceId}&year=${view.getFullYear()}&month=${view.getMonth() + 1}&exclude=${exclude}&sessions=${sessions()}`);
             counts = r.ok ? await r.json() : {};
         } catch { counts = {}; }
         renderCalendar(false);
@@ -82,7 +86,7 @@
         slotsEl.innerHTML = '<div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Loading slots...</div>';
         updateSummary();
         try {
-            const r = await fetch(`/Booking/Slots?serviceId=${serviceId}&date=${key}&exclude=${exclude}`);
+            const r = await fetch(`/Booking/Slots?serviceId=${serviceId}&date=${key}&exclude=${exclude}&sessions=${sessions()}`);
             const data = await r.json();
             slotTitle.textContent = data.date;
             renderSlots(data);
@@ -151,6 +155,14 @@
 
     root.querySelector('.cal-prev').addEventListener('click', () => { view.setMonth(view.getMonth() - 1); loadMonth(); });
     root.querySelector('.cal-next').addEventListener('click', () => { view.setMonth(view.getMonth() + 1); loadMonth(); });
+
+    // A different number of sessions needs a longer free block: reload free days and slots
+    sessionsEl?.addEventListener('change', () => {
+        timeInput.value = '';
+        loadMonth();
+        if (selected) selectDate(selected);
+        updateSummary();
+    });
 
     loadMonth();
     if (selected) selectDate(selected, true);

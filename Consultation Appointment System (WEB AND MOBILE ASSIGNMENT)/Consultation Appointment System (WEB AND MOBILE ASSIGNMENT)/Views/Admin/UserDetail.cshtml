@@ -18,6 +18,11 @@
                 @if (consultant != null)
                 {
                     <span class="badge @(consultant.IsApproved ? "text-bg-success" : "text-bg-warning")">@(consultant.IsApproved ? "Approved" : "Pending approval")</span>
+                    <span class="badge @consultant.PhotoStatus.Badge()">Photo: @consultant.PhotoStatus</span>
+                    @if (consultant.NoShowStrikes > 0)
+                    {
+                        <span class="badge @(consultant.FlaggedForReview ? "text-bg-danger" : "text-bg-warning")">@consultant.NoShowStrikes no-show strike(s)@(consultant.FlaggedForReview ? " · flagged" : "")</span>
+                    }
                 }
             </div>
             <hr />
@@ -35,10 +40,15 @@
             <div class="d-grid gap-2">
                 @if (consultant != null && !consultant.IsApproved && consultant.IsActive)
                 {
+                    bool photoOk = consultant.PhotoURL != null && consultant.PhotoStatus == PhotoStatus.Approved;
                     <form asp-action="Approve" method="post" data-confirm="Approve @Model.Name as a consultant? Their profile will become visible to clients.">
                         <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="approve" value="true" />
-                        <button class="btn btn-success w-100"><i class="bi bi-check2-circle"></i> Approve Consultant</button>
+                        <button class="btn btn-success w-100" @(photoOk ? "" : "disabled") title="@(photoOk ? "" : "Verify the profile photo first")"><i class="bi bi-check2-circle"></i> Approve Consultant</button>
                     </form>
+                    @if (!photoOk)
+                    {
+                        <div class="small text-muted"><i class="bi bi-info-circle"></i> The profile photo must be verified before the account can be approved.</div>
+                    }
                     <form asp-action="Approve" method="post" data-confirm="Reject this application? The account will be deactivated.">
                         <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="approve" value="false" />
                         <button class="btn btn-outline-danger w-100"><i class="bi bi-x-circle"></i> Reject Application</button>
@@ -66,13 +76,91 @@
     <div class="col-lg-8">
         @if (consultant != null)
         {
+            @* ---------------- Profile photo verification ---------------- *@
+            <div class="card-soft p-4 mb-4 @(consultant.PhotoStatus == PhotoStatus.Pending && consultant.PhotoURL != null ? "border border-warning" : "")" id="photo">
+                <h5 class="fw-bold"><i class="bi bi-person-bounding-box"></i> Profile Photo Verification <span class="badge @consultant.PhotoStatus.Badge() fs-6 align-middle">@consultant.PhotoStatus</span></h5>
+                @if (consultant.PhotoURL == null)
+                {
+                    <div class="empty-state py-3"><i class="bi bi-person-x"></i>No photo uploaded. The consultant must upload a photo of their face before approval.</div>
+                }
+                else
+                {
+                    <div class="row g-3 align-items-start">
+                        <div class="col-sm-5 text-center">
+                            <a href="@consultant.PhotoURL" target="_blank"><img src="@consultant.PhotoURL" class="img-fluid rounded border" style="max-height:260px" alt="Profile photo of @Model.Name" /></a>
+                            <div class="small text-muted mt-1">Click to open full size</div>
+                        </div>
+                        <div class="col-sm-7">
+                            <p class="small mb-2">Check that the photo is a <b>real photo of a human face</b>: one person, facing the camera, face clearly visible (no logo, cartoon, object, group photo or heavy filter). Clients see this photo when choosing a consultant.</p>
+                            @if (consultant.PhotoStatus == PhotoStatus.Rejected && consultant.PhotoRejectReason != null)
+                            {
+                                <div class="alert alert-danger py-2 small">Rejected: @consultant.PhotoRejectReason</div>
+                            }
+                            <div class="d-flex flex-wrap gap-2">
+                                @if (consultant.PhotoStatus != PhotoStatus.Approved)
+                                {
+                                    <form asp-action="VerifyPhoto" method="post">
+                                        <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="approve" value="true" />
+                                        <button class="btn btn-success"><i class="bi bi-person-check"></i> Approve Photo</button>
+                                    </form>
+                                }
+                                <button type="button" class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#rejectPhoto"><i class="bi bi-person-x"></i> Reject Photo</button>
+                            </div>
+                            <form asp-action="VerifyPhoto" method="post" class="collapse mt-2" id="rejectPhoto">
+                                <input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="approve" value="false" />
+                                <label class="form-label small" for="photoReason">Reason (shown to the consultant)</label>
+                                <select class="form-select form-select-sm mb-2" onchange="if(this.value) document.getElementById('photoReason').value = this.value">
+                                    <option value="">Choose a common reason...</option>
+                                    <option>No human face can be seen in the photo.</option>
+                                    <option>The face is not clear (too dark, blurry or too small).</option>
+                                    <option>The photo shows more than one person.</option>
+                                    <option>The photo is a logo, cartoon or picture of an object.</option>
+                                </select>
+                                <textarea name="reason" id="photoReason" class="form-control form-control-sm" rows="2" maxlength="300" required></textarea>
+                                <button class="btn btn-danger btn-sm mt-2">Reject Photo</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @* ---------------- No-show strikes ---------------- *@
+            @if (consultant.NoShowStrikes > 0 || consultant.FlaggedForReview)
+            {
+                <div class="card-soft p-4 mb-4 @(consultant.FlaggedForReview ? "border border-danger" : "")">
+                    <h5 class="fw-bold"><i class="bi bi-exclamation-octagon text-danger"></i> No-Show Strikes: @consultant.NoShowStrikes</h5>
+                    <p class="small text-muted">Clients reported that this consultant did not join @consultant.NoShowStrikes paid online session(s); each was fully refunded.
+                        @(consultant.FlaggedForReview ? $"The account reached {ConductService.FlagAt} strikes and is flagged for review." : "")
+                        <a asp-action="SessionReports" asp-route-consultantId="@Model.Id">View reports</a></p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <form asp-action="WarnConsultant" method="post" data-confirm="Send a formal warning to @Model.Name?">
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button class="btn btn-outline-warning"><i class="bi bi-envelope-exclamation"></i> Send Warning</button>
+                        </form>
+                        <form asp-action="ResetStrikes" method="post" data-confirm="Reset @Model.Name's no-show strikes to 0?">
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button class="btn btn-outline-primary"><i class="bi bi-arrow-counterclockwise"></i> Reset Strikes</button>
+                        </form>
+                        @if (Model.IsActive)
+                        {
+                            <form asp-action="DeactivateConsultant" method="post" data-confirm="Deactivate @Model.Name? They will no longer be listed or able to log in.">
+                                <input type="hidden" name="id" value="@Model.Id" />
+                                <button class="btn btn-danger"><i class="bi bi-person-slash"></i> Deactivate Consultant</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            }
+
             <div class="card-soft p-4 mb-4">
                 <h5 class="fw-bold">Professional Profile</h5>
                 <dl class="row mb-0">
-                    <dt class="col-sm-4">Specialty</dt><dd class="col-sm-8">@(consultant.Category?.Name ?? "-")</dd>
+                    <dt class="col-sm-4">Specialty</dt><dd class="col-sm-8">@(consultant.SpecialtyName ?? "-") @if (consultant.CustomSpecialty != null) { <span class="badge text-bg-light border">typed under "Others"</span> }</dd>
                     <dt class="col-sm-4">Title</dt><dd class="col-sm-8">@(consultant.Title ?? "-")</dd>
                     <dt class="col-sm-4">Qualification</dt><dd class="col-sm-8">@(consultant.Qualification ?? "-")</dd>
                     <dt class="col-sm-4">Experience</dt><dd class="col-sm-8">@consultant.YearsExperience years</dd>
+                    <dt class="col-sm-4">Buffer time</dt><dd class="col-sm-8">@(consultant.BufferMinutes == 0 ? "None" : $"{consultant.BufferMinutes} min")</dd>
+                    <dt class="col-sm-4">Instant sessions</dt><dd class="col-sm-8">@(consultant.AcceptingInstant ? "Taking instant sessions now" : "Off")</dd>
                     <dt class="col-sm-4">Office</dt><dd class="col-sm-8">@(consultant.OfficeAddress ?? "-")</dd>
                     <dt class="col-sm-4">Bio</dt><dd class="col-sm-8">@(consultant.Bio ?? "-")</dd>
                     <dt class="col-sm-4">Services</dt>
@@ -80,7 +168,7 @@
                         @if (consultant.Services.Count == 0) { <span class="text-muted">None yet</span> }
                         @foreach (var s in consultant.Services)
                         {
-                            <div>@s.Name <span class="text-muted small">· @s.DurationMinutes min · @Helper.Money(s.Fee) @(s.IsActive ? "" : "(inactive)")</span></div>
+                            <div>@s.Name <span class="text-muted small">· @s.DurationMinutes min · @Helper.Money(s.Fee) @(s.AllowInstant ? "· Pay & Consult Now" : "") @(s.IsActive ? "" : "(inactive)")</span></div>
                         }
                     </dd>
                 </dl>
@@ -99,7 +187,13 @@
         @if (appts != null)
         {
             <div class="card-soft p-4">
-                <h5 class="fw-bold">Recent Appointments</h5>
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="fw-bold">Recent Appointments</h5>
+                    @if (consultant != null)
+                    {
+                        <a asp-action="ConsultantReport" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-bar-graph"></i> Full Report</a>
+                    }
+                </div>
                 @if (appts.Count == 0)
                 {
                     <div class="empty-state"><i class="bi bi-calendar"></i>No appointments yet.</div>

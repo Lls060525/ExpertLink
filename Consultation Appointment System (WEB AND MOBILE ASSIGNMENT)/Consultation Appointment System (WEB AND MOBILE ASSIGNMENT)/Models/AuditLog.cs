@@ -62,6 +62,10 @@ public static class AuditActions
     public const string UserCreated = "User Created";
     public const string ConsultantApproved = "Consultant Approved";
     public const string ConsultantRejected = "Consultant Rejected";
+    public const string PhotoApproved = "Photo Approved";
+    public const string PhotoRejected = "Photo Rejected";
+    public const string ConsultantWarned = "Consultant Warned";
+    public const string StrikesReset = "No-Show Strikes Reset";
 
     // Categories (admin)
     public const string CategoryCreated = "Category Created";
@@ -83,6 +87,13 @@ public static class AuditActions
     public const string CheckedIn = "Checked In";
     public const string ReviewPosted = "Review Posted";
     public const string ReviewDeleted = "Review Deleted";
+    public const string SessionJoined = "Session Joined";
+    public const string ConsultantNoShow = "Consultant No-Show";
+    public const string InstantSessionStarted = "Instant Session Started";
+
+    // Session problem reports
+    public const string ProblemReported = "Problem Reported";
+    public const string ReportUpdated = "Problem Report Updated";
 
     // Reports
     public const string ReportGenerated = "Report Generated";
@@ -101,9 +112,11 @@ public static class AuditActions
         Login, LoginFailed, LoginBlocked, AccountLocked, Logout, Registered, EmailVerified,
         PasswordResetRequested, PasswordReset, PasswordChanged, ProfileUpdated,
         UserActivated, UserDeactivated, UserUnlocked, UserCreated, ConsultantApproved, ConsultantRejected,
+        PhotoApproved, PhotoRejected, ConsultantWarned, StrikesReset,
         CategoryCreated, CategoryUpdated, CategoryDeleted, CategoryBatchDeleted, CategoryBatchStatus, CategoryImported,
         AppointmentBooked, PaymentMade, AppointmentRescheduled, AppointmentCancelled, AppointmentConfirmed,
         AppointmentRejected, AppointmentCompleted, AppointmentNoShow, CheckedIn, ReviewPosted, ReviewDeleted,
+        SessionJoined, ConsultantNoShow, InstantSessionStarted, ProblemReported, ReportUpdated,
         ReportGenerated, DataExported, ReminderSent, VoucherCreated, VoucherUpdated, VoucherDeleted
     ];
 
@@ -112,10 +125,12 @@ public static class AuditActions
     {
         LoginFailed or LoginBlocked or AccountLocked or UserDeactivated or ConsultantRejected
             or CategoryDeleted or CategoryBatchDeleted or ReviewDeleted or AppointmentRejected
-            or AppointmentCancelled or AppointmentNoShow or VoucherDeleted => "text-bg-danger",
+            or AppointmentCancelled or AppointmentNoShow or VoucherDeleted
+            or PhotoRejected or ConsultantNoShow or ConsultantWarned or ProblemReported => "text-bg-danger",
         Login or Logout => "text-bg-secondary",
         PasswordResetRequested or PasswordReset or PasswordChanged or UserUnlocked => "text-bg-warning",
-        PaymentMade or AppointmentCompleted or ConsultantApproved or UserActivated or CheckedIn => "text-bg-success",
+        PaymentMade or AppointmentCompleted or ConsultantApproved or UserActivated or CheckedIn
+            or PhotoApproved or StrikesReset or SessionJoined or InstantSessionStarted => "text-bg-success",
         ReportGenerated or DataExported => "text-bg-info",
         ReminderSent => "text-bg-light border",
         _ => "text-bg-primary"

@@ -42,6 +42,9 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
         ViewBag.NeedsProfile = string.IsNullOrWhiteSpace(me.Bio);
         ViewBag.NeedsServices = !me.Services.Any(s => s.IsActive);
         ViewBag.NeedsAvailability = me.Availabilities.Count == 0;
+        ViewBag.HasInstantService = me.Services.Any(s => s.IsActive && s.AllowInstant && s.AllowOnline);
+        ViewBag.InstantNow = await mine.Where(a => a.IsInstant && a.Status == AppointmentStatus.Confirmed && a.Date == today && a.ConsultantJoinedAt == null && a.Payment != null)
+            .OrderByDescending(a => a.CreatedAt).ToListAsync();
         return View(me);
     }
 
@@ -53,15 +56,22 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
         var c = await db.Consultants.Include(x => x.Certificates).FirstOrDefaultAsync(x => x.Id == Me);
         if (c == null) return RedirectToAction("Login", "Account");
 
-        ViewBag.Categories = new SelectList(await db.Categories.Where(x => x.IsActive || x.Id == c.CategoryId).OrderBy(x => x.Name).ToListAsync(), "Id", "Name");
-        ViewBag.Certificates = c.Certificates.OrderByDescending(x => x.UploadedAt).ToList();
+        await ProfileLists(c);
         return View(new ConsultantProfileVM
         {
             Email = c.Email, PhotoURL = c.PhotoURL, Name = c.Name, Phone = c.Phone ?? "",
             Title = c.Title ?? "", Bio = c.Bio ?? "", Qualification = c.Qualification ?? "",
-            YearsExperience = c.YearsExperience, CategoryId = c.CategoryId,
-            OfficeAddress = c.OfficeAddress, Latitude = c.Latitude, Longitude = c.Longitude
+            YearsExperience = c.YearsExperience, CategoryId = c.CategoryId, CustomSpecialty = c.CustomSpecialty,
+            OfficeAddress = c.OfficeAddress, Latitude = c.Latitude, Longitude = c.Longitude,
+            PhotoStatus = c.PhotoStatus, PhotoRejectReason = c.PhotoRejectReason
         });
+    }
+
+    private async Task ProfileLists(Consultant c)
+    {
+        ViewBag.Categories = await Specialty.ListAsync(db, c.CategoryId);
+        ViewBag.OthersId = (await Specialty.GetOrCreateOthersAsync(db)).Id;
+        ViewBag.Certificates = c.Certificates.OrderByDescending(x => x.UploadedAt).ToList();
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -77,15 +87,17 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
         }
         if ((vm.Latitude == null) != (vm.Longitude == null))
             ModelState.AddModelError("Latitude", "Please pick a location on the map (both latitude and longitude are needed).");
-        if (vm.CategoryId != null && !await db.Categories.AnyAsync(x => x.Id == vm.CategoryId))
-            ModelState.AddModelError("CategoryId", "Invalid specialty.");
+        var (custom, catError, customError) = await Specialty.CheckAsync(db, vm.CategoryId, vm.CustomSpecialty, c.CategoryId);
+        if (catError != null) ModelState.AddModelError("CategoryId", catError);
+        if (customError != null) ModelState.AddModelError("CustomSpecialty", customError);
 
         if (!ModelState.IsValid)
         {
-            ViewBag.Categories = new SelectList(await db.Categories.OrderBy(x => x.Name).ToListAsync(), "Id", "Name");
-            ViewBag.Certificates = c.Certificates.OrderByDescending(x => x.UploadedAt).ToList();
+            await ProfileLists(c);
             vm.Email = c.Email;
             vm.PhotoURL = c.PhotoURL;
+            vm.PhotoStatus = c.PhotoStatus;
+            vm.PhotoRejectReason = c.PhotoRejectReason;
             return View(vm);
         }
 
@@ -94,20 +106,30 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
         c.Title = vm.Title.Trim();
         c.Bio = vm.Bio.Trim();
         c.Qualification = vm.Qualification.Trim();
-        c.YearsExperience = vm.YearsExperience;
+        c.YearsExperience = vm.YearsExperience!.Value;
         c.CategoryId = vm.CategoryId;
+        c.CustomSpecialty = custom;
         c.OfficeAddress = vm.OfficeAddress?.Trim();
         c.Latitude = vm.Latitude;
         c.Longitude = vm.Longitude;
-        if (vm.Photo != null)
+        bool newPhoto = vm.Photo != null;
+        if (newPhoto)
         {
             hp.DeletePhoto(c.PhotoURL);
-            c.PhotoURL = hp.SavePhoto(vm.Photo, "users");
+            c.PhotoURL = hp.SavePhoto(vm.Photo!, "users");
+            // A new photo has to be verified again by the admin
+            c.PhotoStatus = PhotoStatus.Pending;
+            c.PhotoRejectReason = null;
         }
         await db.SaveChangesAsync();
         await hp.RefreshSignIn(c);
 
-        TempData["Info"] = "Profile updated.";
+        if (newPhoto)
+        {
+            await ns.NotifyAdminsAsync($"**{c.Name}** changed their profile photo · please verify it", $"/Admin/UserDetail/{c.Id}");
+            await audit.LogAsync(AuditActions.ProfileUpdated, "User", c.Id, "New profile photo uploaded (pending verification)");
+        }
+        TempData["Info"] = newPhoto ? "Profile updated. Your new photo will be checked by the admin." : "Profile updated.";
         return RedirectToAction("Profile");
     }
 
@@ -191,7 +213,8 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
         {
             ConsultantId = Me, Name = vm.Name.Trim(), Description = vm.Description?.Trim(),
             DurationMinutes = vm.DurationMinutes!.Value, Fee = vm.Fee!.Value,
-            AllowOnline = vm.AllowOnline, AllowInPerson = vm.AllowInPerson, IsActive = vm.IsActive
+            AllowOnline = vm.AllowOnline, AllowInPerson = vm.AllowInPerson, IsActive = vm.IsActive,
+            AllowInstant = vm.AllowInstant
         });
         await db.SaveChangesAsync();
         TempData["Info"] = "Service created.";
@@ -205,7 +228,8 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
         return View("ServiceForm", new ServiceVM
         {
             Id = s.Id, Name = s.Name, Description = s.Description, DurationMinutes = s.DurationMinutes,
-            Fee = s.Fee, AllowOnline = s.AllowOnline, AllowInPerson = s.AllowInPerson, IsActive = s.IsActive
+            Fee = s.Fee, AllowOnline = s.AllowOnline, AllowInPerson = s.AllowInPerson, IsActive = s.IsActive,
+            AllowInstant = s.AllowInstant
         });
     }
 
@@ -226,6 +250,7 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
         s.AllowOnline = vm.AllowOnline;
         s.AllowInPerson = vm.AllowInPerson;
         s.IsActive = vm.IsActive;
+        s.AllowInstant = vm.AllowInstant;
         await db.SaveChangesAsync();
         TempData["Info"] = "Service updated.";
         return RedirectToAction("Services");
@@ -261,7 +286,8 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
             .ToListAsync();
         // Show Monday first
         rows = rows.OrderBy(r => ((int)r.Day + 6) % 7).ThenBy(r => r.StartTime).ToList();
-        return View(new AvailabilityVM { Rows = rows });
+        var buffer = await db.Consultants.Where(c => c.Id == Me).Select(c => c.BufferMinutes).FirstOrDefaultAsync();
+        return View(new AvailabilityVM { Rows = rows, BufferMinutes = buffer });
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -276,14 +302,19 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
                 if (sorted[i].StartTime < sorted[i - 1].EndTime)
                     ModelState.AddModelError("", $"{g.Key}: time ranges {sorted[i - 1].StartTime:HH:mm}-{sorted[i - 1].EndTime:HH:mm} and {sorted[i].StartTime:HH:mm}-{sorted[i].EndTime:HH:mm} overlap.");
         }
+        if (!AvailabilityVM.BufferChoices.Contains(vm.BufferMinutes))
+            ModelState.AddModelError(nameof(vm.BufferMinutes), "Please choose a valid buffer time.");
         if (!ModelState.IsValid) return View(vm);
 
         db.Availabilities.RemoveRange(db.Availabilities.Where(a => a.ConsultantId == Me));
         foreach (var r in vm.Rows)
             db.Availabilities.Add(new Availability { ConsultantId = Me, Day = r.Day, StartTime = r.StartTime!.Value, EndTime = r.EndTime!.Value });
+        // Buffer time only changes the slots offered for NEW bookings; existing bookings stay as they are
+        var me = await db.Consultants.FirstAsync(c => c.Id == Me);
+        me.BufferMinutes = vm.BufferMinutes;
         await db.SaveChangesAsync();
 
-        TempData["Info"] = $"Weekly schedule saved ({vm.Rows.Count} time range(s)). Existing appointments are not affected.";
+        TempData["Info"] = $"Weekly schedule saved ({vm.Rows.Count} time range(s), {(vm.BufferMinutes == 0 ? "no buffer" : $"{vm.BufferMinutes}-minute buffer")} between bookings). Existing appointments are not affected.";
         return RedirectToAction("Availability");
     }
 
@@ -292,34 +323,76 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
     // =======================================================================
     public async Task<IActionResult> TimeOff()
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        ViewBag.List = await db.TimeOffs.Where(t => t.ConsultantId == Me && t.Date >= today).OrderBy(t => t.Date).ToListAsync();
+        await TimeOffList();
         return View(new TimeOffVM());
     }
 
+    private async Task TimeOffList()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        ViewBag.List = await db.TimeOffs.Where(t => t.ConsultantId == Me && t.Date >= today)
+            .OrderBy(t => t.Date).ThenBy(t => t.StartTime).ToListAsync();
+    }
+
+    // Time off for a whole day, or for an exact time range on that day
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> TimeOff(TimeOffVM vm)
     {
-        if (vm.Date != null)
+        var active = new List<AppointmentStatus> { AppointmentStatus.Pending, AppointmentStatus.Confirmed, AppointmentStatus.CheckedIn };
+        List<Appointment> affected = [];
+        if (vm.Date != null && ModelState.IsValid)
         {
-            if (await db.TimeOffs.AnyAsync(t => t.ConsultantId == Me && t.Date == vm.Date))
-                ModelState.AddModelError("Date", "This date is already marked as time off.");
-
-            var clash = await db.Appointments.CountAsync(a => a.ConsultantId == Me && a.Date == vm.Date &&
-                (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed));
-            if (clash > 0)
-                ModelState.AddModelError("Date", $"You have {clash} active appointment(s) on this date. Please reject or complete them first.");
+            var existing = await db.TimeOffs.Where(t => t.ConsultantId == Me && t.Date == vm.Date).ToListAsync();
+            if (existing.Any(x => x.IsWholeDay))
+                ModelState.AddModelError("Date", "This whole date is already marked as time off.");
+            else if (vm.WholeDay)
+            {
+                var clash = await db.Appointments.CountAsync(a => a.ConsultantId == Me && a.Date == vm.Date && a.Payment != null && active.Contains(a.Status));
+                if (clash > 0)
+                    ModelState.AddModelError("Date", $"You have {clash} active appointment(s) on this date. Please reject or complete them first, or block only a time range.");
+            }
+            else
+            {
+                var overlap = existing.FirstOrDefault(x => vm.StartTime < x.EndTime && vm.EndTime > x.StartTime);
+                if (overlap != null)
+                    ModelState.AddModelError("StartTime", $"This overlaps your time off {overlap.StartTime!.Value.Time12()} - {overlap.EndTime!.Value.Time12()} on the same date.");
+                else
+                {
+                    // Bookings inside the range are NOT cancelled: the consultant is warned and decides what to do
+                    affected = await db.Appointments.Include(a => a.Client).Include(a => a.Service)
+                        .Where(a => a.ConsultantId == Me && a.Date == vm.Date && a.Payment != null && active.Contains(a.Status) &&
+                                    a.StartTime < vm.EndTime && a.EndTime > vm.StartTime)
+                        .OrderBy(a => a.StartTime).ToListAsync();
+                }
+            }
         }
         if (!ModelState.IsValid)
         {
-            var today = DateOnly.FromDateTime(DateTime.Now);
-            ViewBag.List = await db.TimeOffs.Where(t => t.ConsultantId == Me && t.Date >= today).OrderBy(t => t.Date).ToListAsync();
+            await TimeOffList();
             return View(vm);
         }
 
-        db.TimeOffs.Add(new TimeOff { ConsultantId = Me, Date = vm.Date!.Value, Reason = vm.Reason?.Trim() });
+        var off = new TimeOff
+        {
+            ConsultantId = Me,
+            Date = vm.Date!.Value,
+            StartTime = vm.WholeDay ? null : vm.StartTime,
+            EndTime = vm.WholeDay ? null : vm.EndTime,
+            Reason = vm.Reason?.Trim()
+        };
+        db.TimeOffs.Add(off);
         await db.SaveChangesAsync();
-        TempData["Info"] = $"{vm.Date:dddd, d MMM yyyy} marked as time off.";
+
+        TempData["Info"] = vm.WholeDay
+            ? $"{vm.Date:dddd, d MMM yyyy} marked as time off."
+            : $"{vm.Date:dddd, d MMM yyyy}, {vm.StartTime!.Value.Time12()} - {vm.EndTime!.Value.Time12()} marked as time off. Clients can no longer book this time.";
+        if (affected.Count > 0)
+        {
+            TempData["Error"] = $"Warning: {affected.Count} existing booking(s) fall inside this time off and were NOT cancelled. " +
+                "Please contact the client(s), reject or ask them to reschedule: " +
+                string.Join("; ", affected.Select(a => $"{a.Reference} {a.StartTime.Time12()}-{a.EndTime.Time12()} {a.Client.Name} ({a.Status.Text()})"));
+            TempData["AffectedIds"] = string.Join(",", affected.Select(a => a.Id));
+        }
         return RedirectToAction("TimeOff");
     }
 
@@ -334,6 +407,32 @@ public class ConsultantController(AppDbContext db, Helper hp, NotificationServic
             TempData["Info"] = "Time off removed.";
         }
         return RedirectToAction("TimeOff");
+    }
+
+    // =======================================================================
+    // "Take instant sessions" switch (Pay & Consult Now)
+    // =======================================================================
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleInstant(bool on)
+    {
+        var c = await db.Consultants.FirstOrDefaultAsync(x => x.Id == Me);
+        if (c == null) return RedirectToAction("Login", "Account");
+        if (on && !c.IsApproved)
+        {
+            TempData["Error"] = "Your account must be approved before you can take instant sessions.";
+            return RedirectToAction("Dashboard");
+        }
+        if (on && !await db.Services.AnyAsync(s => s.ConsultantId == Me && s.IsActive && s.AllowInstant && s.AllowOnline))
+        {
+            TempData["Error"] = "Enable \"Pay & Consult Now\" on at least one active online service first (Services > Edit).";
+            return RedirectToAction("Dashboard");
+        }
+        c.AcceptingInstant = on;
+        await db.SaveChangesAsync();
+        TempData["Info"] = on
+            ? "You are now taking instant sessions. Clients can pay and start a session with you right away - keep this page open to see new requests."
+            : "Instant sessions are switched off.";
+        return RedirectToAction("Dashboard");
     }
 
     // =======================================================================

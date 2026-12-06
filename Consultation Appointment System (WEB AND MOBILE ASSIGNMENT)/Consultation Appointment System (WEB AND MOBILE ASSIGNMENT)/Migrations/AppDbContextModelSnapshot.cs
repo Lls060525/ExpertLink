@@ -30,6 +30,9 @@ namespace ExpertLink.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("CalendarSequence")
+                        .HasColumnType("int");
+
                     b.Property<string>("CancelReason")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
@@ -45,12 +48,18 @@ namespace ExpertLink.Migrations
                     b.Property<int>("ClientId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("ClientJoinedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Concern")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<int>("ConsultantId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("ConsultantJoinedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -63,6 +72,9 @@ namespace ExpertLink.Migrations
 
                     b.Property<decimal>("Fee")
                         .HasColumnType("decimal(8,2)");
+
+                    b.Property<bool>("IsInstant")
+                        .HasColumnType("bit");
 
                     b.Property<string>("MeetingLink")
                         .HasMaxLength(200)
@@ -86,6 +98,9 @@ namespace ExpertLink.Migrations
                     b.Property<string>("SessionNotes")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("Sessions")
+                        .HasColumnType("int");
 
                     b.Property<TimeOnly>("StartTime")
                         .HasColumnType("time");
@@ -413,6 +428,9 @@ namespace ExpertLink.Migrations
                     b.Property<bool>("AllowInPerson")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("AllowInstant")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("AllowOnline")
                         .HasColumnType("bit");
 
@@ -444,6 +462,47 @@ namespace ExpertLink.Migrations
                     b.ToTable("Services");
                 });
 
+            modelBuilder.Entity("ExpertLink.Models.SessionReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AdminNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("AppointmentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ReporterId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId");
+
+                    b.HasIndex("ReporterId");
+
+                    b.ToTable("SessionReports");
+                });
+
             modelBuilder.Entity("ExpertLink.Models.TimeOff", b =>
                 {
                     b.Property<int>("Id")
@@ -458,9 +517,15 @@ namespace ExpertLink.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<TimeOnly?>("EndTime")
+                        .HasColumnType("time");
+
                     b.Property<string>("Reason")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<TimeOnly?>("StartTime")
+                        .HasColumnType("time");
 
                     b.HasKey("Id");
 
@@ -634,12 +699,25 @@ namespace ExpertLink.Migrations
                 {
                     b.HasBaseType("ExpertLink.Models.User");
 
+                    b.Property<bool>("AcceptingInstant")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Bio")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int>("BufferMinutes")
+                        .HasColumnType("int");
+
                     b.Property<int?>("CategoryId")
                         .HasColumnType("int");
+
+                    b.Property<string>("CustomSpecialty")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<bool>("FlaggedForReview")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsApproved")
                         .HasColumnType("bit");
@@ -650,9 +728,19 @@ namespace ExpertLink.Migrations
                     b.Property<double?>("Longitude")
                         .HasColumnType("float");
 
+                    b.Property<int>("NoShowStrikes")
+                        .HasColumnType("int");
+
                     b.Property<string>("OfficeAddress")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("PhotoRejectReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("PhotoStatus")
+                        .HasColumnType("int");
 
                     b.Property<string>("Qualification")
                         .HasMaxLength(200)
@@ -808,6 +896,25 @@ namespace ExpertLink.Migrations
                     b.Navigation("Consultant");
                 });
 
+            modelBuilder.Entity("ExpertLink.Models.SessionReport", b =>
+                {
+                    b.HasOne("ExpertLink.Models.Appointment", "Appointment")
+                        .WithMany("Reports")
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExpertLink.Models.User", "Reporter")
+                        .WithMany()
+                        .HasForeignKey("ReporterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
+
+                    b.Navigation("Reporter");
+                });
+
             modelBuilder.Entity("ExpertLink.Models.TimeOff", b =>
                 {
                     b.HasOne("ExpertLink.Models.Consultant", "Consultant")
@@ -844,6 +951,8 @@ namespace ExpertLink.Migrations
                     b.Navigation("Messages");
 
                     b.Navigation("Payment");
+
+                    b.Navigation("Reports");
 
                     b.Navigation("Review");
                 });

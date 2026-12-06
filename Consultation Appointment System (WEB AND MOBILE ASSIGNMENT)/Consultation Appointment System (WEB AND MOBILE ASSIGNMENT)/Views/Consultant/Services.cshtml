@@ -26,6 +26,7 @@
                 <p class="small text-muted flex-grow-1">@s.Description</p>
                 <div class="d-flex flex-wrap gap-1 mb-3">
                     <span class="chip"><i class="bi bi-clock"></i> @s.DurationMinutes min</span>
+                    @if (s.AllowInstant) { <span class="chip"><i class="bi bi-lightning-charge text-warning"></i> Pay &amp; Consult Now@(s.Schedulable ? "" : " only")</span> }
                     @if (s.AllowOnline) { <span class="chip"><i class="bi bi-camera-video"></i> Online</span> }
                     @if (s.AllowInPerson) { <span class="chip"><i class="bi bi-geo-alt"></i> In-person</span> }
                     <span class="chip"><i class="bi bi-calendar-check"></i> @bookings[s.Id] booking(s)</span>

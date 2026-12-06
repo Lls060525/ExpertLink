@@ -159,8 +159,8 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(RegisterVM vm)
     {
-        await ValidateRegistration(vm);
-        if (!ModelState.IsValid) return View(vm);
+        await ValidateRegistration(vm, photoRequired: false);
+        if (!ModelState.IsValid) return View(KeepPhoto(vm));
 
         var c = new Client
         {
@@ -170,7 +170,7 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
             Hash = hp.HashPassword(vm.Password),
             CreatedAt = DateTime.Now,
         };
-        if (vm.Photo != null) c.PhotoURL = hp.SavePhoto(vm.Photo, "users");
+        c.PhotoURL = SaveRegistrationPhoto(vm);
 
         db.Clients.Add(c);
         await db.SaveChangesAsync();
@@ -183,24 +183,28 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
     // =======================================================================
     // Registration (Consultant application - requires admin approval)
     // =======================================================================
-    public IActionResult RegisterConsultant()
+    public async Task<IActionResult> RegisterConsultant()
     {
         if (User.Identity?.IsAuthenticated == true) return RedirectToAction("Index", "Home");
-        ViewBag.Categories = CategoryList();
+        ViewBag.Categories = await Specialty.ListAsync(db);
+        ViewBag.OthersId = (await Specialty.GetOrCreateOthersAsync(db)).Id;
         return View(new ConsultantRegisterVM());
     }
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> RegisterConsultant(ConsultantRegisterVM vm)
     {
-        await ValidateRegistration(vm);
-        if (vm.CategoryId != null && !await db.Categories.AnyAsync(c => c.Id == vm.CategoryId && c.IsActive))
-            ModelState.AddModelError("CategoryId", "Invalid specialty.");
+        // A clear photo of the consultant's face is compulsory (checked again by the admin before approval)
+        await ValidateRegistration(vm, photoRequired: true);
+        var (custom, catError, customError) = await Specialty.CheckAsync(db, vm.CategoryId, vm.CustomSpecialty);
+        if (catError != null) ModelState.AddModelError("CategoryId", catError);
+        if (customError != null) ModelState.AddModelError("CustomSpecialty", customError);
 
         if (!ModelState.IsValid)
         {
-            ViewBag.Categories = CategoryList();
-            return View(vm);
+            ViewBag.Categories = await Specialty.ListAsync(db);
+            ViewBag.OthersId = (await Specialty.GetOrCreateOthersAsync(db)).Id;
+            return View(KeepPhoto(vm));
         }
 
         var c = new Consultant
@@ -210,24 +214,26 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
             Phone = vm.Phone,
             Hash = hp.HashPassword(vm.Password),
             CategoryId = vm.CategoryId,
+            CustomSpecialty = custom,
             Title = vm.Title.Trim(),
             Qualification = vm.Qualification.Trim(),
-            YearsExperience = vm.YearsExperience,
+            YearsExperience = vm.YearsExperience!.Value,
             IsApproved = false,
+            PhotoStatus = PhotoStatus.Pending,
             CreatedAt = DateTime.Now,
         };
-        if (vm.Photo != null) c.PhotoURL = hp.SavePhoto(vm.Photo, "users");
+        c.PhotoURL = SaveRegistrationPhoto(vm);
 
         db.Consultants.Add(c);
         await db.SaveChangesAsync();
         await audit.LogAsync(AuditActions.Registered, "User", c.Id, "New consultant application (pending approval)", c);
 
-        await ns.NotifyAdminsAsync($"**{c.Name}** applied as a consultant · review needed", $"/Admin/UserDetail/{c.Id}");
+        await ns.NotifyAdminsAsync($"**{c.Name}** applied as a consultant · verify photo & review", $"/Admin/UserDetail/{c.Id}");
         await SendVerificationEmail(c);
         return RedirectToAction("Login");
     }
 
-    private async Task ValidateRegistration(RegisterVM vm)
+    private async Task ValidateRegistration(RegisterVM vm, bool photoRequired)
     {
         var mail = (vm.Email ?? "").Trim().ToLower();
         if (await db.Users.AnyAsync(u => u.Email == mail))
@@ -240,13 +246,35 @@ public class AccountController(AppDbContext db, Helper hp, EmailService email, C
         {
             var err = hp.ValidatePhoto(vm.Photo);
             if (err != "") ModelState.AddModelError("Photo", err);
+            // invalid file (wrong type / too big): do not keep it
+            if (ModelState.TryGetValue("Photo", out var entry) && entry.Errors.Count > 0) vm.Photo = null;
+        }
+        if (vm.Photo == null && !hp.TempPhotoExists(vm.PhotoTemp))
+        {
+            vm.PhotoTemp = null;
+            if (photoRequired && !(ModelState.TryGetValue("Photo", out var e) && e.Errors.Count > 0))
+                ModelState.AddModelError("Photo", "A profile photo showing your face is required for consultants.");
         }
         vm.Captcha = "";
     }
 
-    private List<SelectListItem> CategoryList() =>
-        db.Categories.Where(c => c.IsActive).OrderBy(c => c.Name)
-          .Select(c => new SelectListItem(c.Name, c.Id.ToString())).ToList();
+    // The form failed validation: keep the chosen photo on the server so the user does not lose it
+    private T KeepPhoto<T>(T vm) where T : RegisterVM
+    {
+        if (vm.Photo != null)
+        {
+            try { vm.PhotoTemp = hp.SaveTempPhoto(vm.Photo); }
+            catch (Exception) { vm.PhotoTemp = null; }   // unreadable image
+        }
+        ModelState.Remove(nameof(RegisterVM.PhotoTemp));   // so the hidden field shows the new value
+        return vm;
+    }
+
+    private string? SaveRegistrationPhoto(RegisterVM vm)
+    {
+        if (vm.Photo != null) return hp.SavePhoto(vm.Photo, "users");
+        return hp.PromoteTempPhoto(vm.PhotoTemp, "users");
+    }
 
     // =======================================================================
     // E-mail verification

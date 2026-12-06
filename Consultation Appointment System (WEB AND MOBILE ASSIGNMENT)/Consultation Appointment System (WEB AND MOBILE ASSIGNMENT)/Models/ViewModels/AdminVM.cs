@@ -38,4 +38,27 @@ public class DashboardVM
     public double AverageRating { get; set; }
     public List<Appointment> Recent { get; set; } = [];
     public List<Consultant> AwaitingApproval { get; set; } = [];
+    public int PhotosToVerify { get; set; }
+    public int FlaggedConsultants { get; set; }
+    public int OpenReports { get; set; }
+}
+
+// One row of the admin "Consultant Reports" page
+public class ConsultantSummaryVM
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string? PhotoURL { get; set; }
+    public string? Specialty { get; set; }
+    public bool IsActive { get; set; }
+    public bool IsApproved { get; set; }
+    public int Strikes { get; set; }
+    public int Total { get; set; }        // paid bookings in the period
+    public int Completed { get; set; }
+    public int Cancelled { get; set; }
+    public int NoShows { get; set; }
+    public decimal Revenue { get; set; }  // payments kept (not refunded)
+    public double Rating { get; set; }
+    public int Reviews { get; set; }
+    public double CompletionRate => Completed + Cancelled + NoShows == 0 ? 0 : 100.0 * Completed / (Completed + Cancelled + NoShows);
 }

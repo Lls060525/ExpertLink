@@ -542,3 +542,11 @@ html { scroll-behavior: smooth; }
 .leaflet-popup-content { margin: 12px 14px; }
 .view-switch .btn { min-width: 92px; }
 @media (max-width: 575.98px) { .map-big { height: 65vh; } }
+
+/* Office address box while the map pin is being turned into an address */
+.form-control.is-loading {
+    background-image: linear-gradient(90deg, transparent, rgba(15, 118, 110, .12), transparent);
+    background-size: 200% 100%;
+    animation: addr-loading 1s linear infinite;
+}
+@keyframes addr-loading { from { background-position: 200% 0; } to { background-position: -200% 0; } }

@@ -9,7 +9,13 @@ namespace ExpertLink.Services;
 // file in the MailDrop folder so that it can still be demonstrated.
 public class EmailService(IConfiguration cf, IWebHostEnvironment en, ILogger<EmailService> log)
 {
-    public bool Send(string to, string subject, string html)
+    // A file attached to an e-mail (e.g. an iCalendar .ics invite)
+    public record Attachment(string FileName, byte[] Content, string ContentType);
+
+    // Address shown as the organiser in calendar invites
+    public string FromAddress => cf["Smtp:User"] is { Length: > 0 } u ? u : "noreply@expertlink.local";
+
+    public bool Send(string to, string subject, string html, params Attachment[] attachments)
     {
         var s = cf.GetSection("Smtp");
         var user = s["User"];
@@ -27,6 +33,14 @@ public class EmailService(IConfiguration cf, IWebHostEnvironment en, ILogger<Ema
                     IsBodyHtml = true,
                 };
                 mail.To.Add(to);
+                foreach (var a in attachments)
+                {
+                    var att = new System.Net.Mail.Attachment(new MemoryStream(a.Content), a.FileName, a.ContentType);
+                    mail.Attachments.Add(att);
+                    // Calendar invites are also added as a text/calendar part so Outlook / Gmail show "Add to calendar"
+                    if (a.ContentType.StartsWith("text/calendar"))
+                        mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(System.Text.Encoding.UTF8.GetString(a.Content), System.Text.Encoding.UTF8, a.ContentType));
+                }
 
                 using var smtp = new SmtpClient
                 {
@@ -44,19 +58,24 @@ public class EmailService(IConfiguration cf, IWebHostEnvironment en, ILogger<Ema
             }
         }
 
-        SaveToMailDrop(to, subject, html);
+        SaveToMailDrop(to, subject, html, attachments);
         return false;
     }
 
-    private void SaveToMailDrop(string to, string subject, string html)
+    private void SaveToMailDrop(string to, string subject, string html, Attachment[] attachments)
     {
         try
         {
             var dir = Path.Combine(en.ContentRootPath, "MailDrop");
             Directory.CreateDirectory(dir);
             var safe = Regex.Replace(subject, @"[^A-Za-z0-9\-]+", "_");
-            var file = Path.Combine(dir, $"{DateTime.Now:yyyyMMdd_HHmmss}_{safe}.html");
-            File.WriteAllText(file, $"<!-- To: {WebUtility.HtmlEncode(to)} -->\n{html}");
+            var stamp = $"{DateTime.Now:yyyyMMdd_HHmmss}_{safe}";
+            var file = Path.Combine(dir, $"{stamp}.html");
+            var list = attachments.Length == 0 ? "" : $"<!-- Attachments: {string.Join(", ", attachments.Select(a => WebUtility.HtmlEncode(a.FileName)))} -->\n";
+            File.WriteAllText(file, $"<!-- To: {WebUtility.HtmlEncode(to)} -->\n{list}{html}");
+            // Attachments are saved next to the e-mail so they can be opened (e.g. import the .ics into a calendar)
+            foreach (var a in attachments)
+                File.WriteAllBytes(Path.Combine(dir, $"{stamp}_{Regex.Replace(a.FileName, @"[^A-Za-z0-9.\-]+", "_")}"), a.Content);
         }
         catch (Exception ex)
         {

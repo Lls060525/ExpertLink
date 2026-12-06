@@ -45,3 +45,23 @@ public class ReplyVM
     [Required, MaxLength(500)]
     public string Reply { get; set; } = "";
 }
+
+public class ReportProblemVM
+{
+    public int AppointmentId { get; set; }
+
+    [Required(ErrorMessage = "Please describe the problem."), MaxLength(1000)]
+    [MinLength(10, ErrorMessage = "Please describe the problem in at least 10 characters.")]
+    public string Reason { get; set; } = "";
+}
+
+public class ResolveReportVM
+{
+    public int Id { get; set; }
+
+    [Required, RegularExpression("^(Resolved|Dismissed|Open)$")]
+    public string Status { get; set; } = "Resolved";
+
+    [MaxLength(500), Display(Name = "Admin note")]
+    public string? AdminNote { get; set; }
+}

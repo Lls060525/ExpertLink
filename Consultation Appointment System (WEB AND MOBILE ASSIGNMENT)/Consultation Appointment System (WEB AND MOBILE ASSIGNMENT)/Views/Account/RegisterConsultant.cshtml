@@ -24,10 +24,15 @@
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label asp-for="CategoryId" class="form-label"></label>
-                        <select asp-for="CategoryId" asp-items="ViewBag.Categories" class="form-select">
+                        <select asp-for="CategoryId" asp-items="ViewBag.Categories" class="form-select" data-others="@ViewBag.OthersId">
                             <option value="">-- Select --</option>
                         </select>
                         <span asp-validation-for="CategoryId" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6" id="customSpecialtyBox">
+                        <label asp-for="CustomSpecialty" class="form-label"></label>
+                        <input asp-for="CustomSpecialty" class="form-control" maxlength="50" placeholder="e.g. Interior Design Consulting" />
+                        <span asp-validation-for="CustomSpecialty" class="text-danger"></span>
                     </div>
                     <div class="col-md-6">
                         <label asp-for="Title" class="form-label"></label>
@@ -41,7 +46,7 @@
                     </div>
                     <div class="col-md-4">
                         <label asp-for="YearsExperience" class="form-label"></label>
-                        <input asp-for="YearsExperience" class="form-control" min="0" max="60" />
+                        <input asp-for="YearsExperience" type="number" class="form-control" min="1" max="60" step="1" />
                         <span asp-validation-for="YearsExperience" class="text-danger"></span>
                     </div>
                 </div>
@@ -56,4 +61,21 @@
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/photo-editor.js" asp-append-version="true"></script>
     <partial name="_PasswordStrength" />
+    <partial name="_SpecialtyScript" />
+    <script>
+        // Profile photo is compulsory for consultants: stop the submit early if none was chosen
+        document.querySelector('form[action$="RegisterConsultant"]')?.addEventListener('submit', e => {
+            const file = document.getElementById('Photo'), kept = document.getElementById('PhotoTemp');
+            if (file.files.length === 0 && !kept.value) {
+                e.preventDefault();
+                const err = document.getElementById('photoError');
+                err.textContent = 'A profile photo showing your face is required for consultants.';
+                err.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        });
+        // A newly chosen file replaces the kept one
+        document.getElementById('Photo')?.addEventListener('change', e => {
+            if (e.target.files.length) { document.getElementById('photoError').textContent = ''; document.getElementById('photoKept')?.remove(); }
+        });
+    </script>
 }

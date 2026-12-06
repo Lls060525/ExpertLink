@@ -3,6 +3,7 @@
     var a = Model.Appointment!;
     ViewData["Title"] = "Reschedule " + a.Reference;
     ViewData["Exclude"] = a.Id;
+    ViewData["Sessions"] = a.Sessions;
 }
 <a asp-controller="Appointment" asp-action="Details" asp-route-id="@a.Id" class="small"><i class="bi bi-arrow-left"></i> Back to appointment</a>
 <h2 class="page-title mt-2 mb-3">Reschedule @a.Reference</h2>
@@ -22,6 +23,7 @@
             <div class="card-soft p-4">
                 <div class="summary-row"><span class="text-muted">Consultant</span><b>@a.Consultant.Name</b></div>
                 <div class="summary-row"><span class="text-muted">Service</span><b class="text-end">@a.Service.Name</b></div>
+                <div class="summary-row"><span class="text-muted">Duration</span><b class="text-end">@a.DurationText()</b></div>
                 <div class="summary-row"><span class="text-muted">Current</span><b class="text-end text-decoration-line-through">@a.Date.ToString("d MMM yyyy") @a.StartTime.Time12()</b></div>
                 <div class="summary-row"><span class="text-muted">New date</span><b id="sumDate" class="text-end">-</b></div>
                 <div class="summary-row"><span class="text-muted">New time</span><b id="sumTime">-</b></div>

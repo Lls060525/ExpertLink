@@ -73,11 +73,15 @@ public class Consultant : User
     [MaxLength(200)]
     public string? Qualification { get; set; }
 
-    [Range(0, 60)]
-    public int YearsExperience { get; set; }
+    [Range(1, 60)]
+    public int YearsExperience { get; set; } = 1;
 
     public int? CategoryId { get; set; }
     public Category? Category { get; set; }
+
+    // Free-text specialty typed by the consultant when "Others" is picked in the specialty list
+    [MaxLength(50)]
+    public string? CustomSpecialty { get; set; }
 
     [MaxLength(200)]
     public string? OfficeAddress { get; set; }
@@ -90,6 +94,27 @@ public class Consultant : User
 
     public bool IsApproved { get; set; }
 
+    // Admin verification of the profile photo (must show a real human face).
+    // Reset to Pending whenever the consultant uploads a new photo.
+    public PhotoStatus PhotoStatus { get; set; } = PhotoStatus.Pending;
+
+    [MaxLength(300)]
+    public string? PhotoRejectReason { get; set; }
+
+    // Online sessions the consultant failed to join (reported by clients).
+    // 2 strikes -> warning, 3 strikes -> flagged for admin review.
+    public int NoShowStrikes { get; set; }
+    public bool FlaggedForReview { get; set; }
+
+    // "Take instant sessions" switch (Pay & Consult Now)
+    public bool AcceptingInstant { get; set; }
+
+    // Gap (minutes) required between this consultant's bookings: 0, 5, 10, 15, 30 or 60
+    public int BufferMinutes { get; set; }
+
+    [NotMapped]
+    public string? SpecialtyName => !string.IsNullOrWhiteSpace(CustomSpecialty) ? CustomSpecialty : Category?.Name;
+
     public List<Service> Services { get; set; } = [];
     public List<Availability> Availabilities { get; set; } = [];
     public List<TimeOff> TimeOffs { get; set; } = [];
@@ -101,4 +126,11 @@ public class Consultant : User
     // Clients who saved this consultant as a favourite
     [InverseProperty("Consultant")]
     public List<Favourite> FavouritedBy { get; set; } = [];
+}
+
+public enum PhotoStatus
+{
+    Pending,
+    Approved,
+    Rejected
 }

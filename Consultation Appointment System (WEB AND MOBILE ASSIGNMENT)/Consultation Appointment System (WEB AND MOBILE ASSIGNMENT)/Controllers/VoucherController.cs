@@ -84,6 +84,7 @@ public class VoucherController(AppDbContext db, AuditService audit) : Controller
         var code = VoucherService.Normalize(vm.Code);
         if (await db.Vouchers.AnyAsync(v => v.Code == code))
             ModelState.AddModelError("Code", "This voucher code already exists.");
+        CheckDates(vm, null, null);
         if (!ModelState.IsValid) return View(vm);
 
         var v = new Voucher { Code = code };
@@ -100,6 +101,7 @@ public class VoucherController(AppDbContext db, AuditService audit) : Controller
         var v = await db.Vouchers.FindAsync(id);
         if (v == null) return NotFound();
         ViewBag.Used = await db.Payments.CountAsync(p => p.VoucherId == id && p.Status == PaymentStatus.Paid);
+        SetOriginalDates(v);
         return View(new VoucherVM
         {
             Id = v.Id, Code = v.Code, Description = v.Description, Type = v.Type, Value = v.Value, MinSpend = v.MinSpend,
@@ -119,7 +121,8 @@ public class VoucherController(AppDbContext db, AuditService audit) : Controller
         var used = await db.Payments.CountAsync(p => p.VoucherId == v.Id && p.Status == PaymentStatus.Paid);
         if (vm.UsageLimit != null && vm.UsageLimit < used)
             ModelState.AddModelError("UsageLimit", $"Already used {used} time(s) - the limit cannot be lower than that.");
-        if (!ModelState.IsValid) { ViewBag.Used = used; return View(vm); }
+        CheckDates(vm, v.StartDate, v.EndDate);
+        if (!ModelState.IsValid) { ViewBag.Used = used; SetOriginalDates(v); return View(vm); }
 
         v.Code = code;
         Copy(vm, v);
@@ -156,6 +159,23 @@ public class VoucherController(AppDbContext db, AuditService audit) : Controller
         await audit.LogAsync(AuditActions.VoucherDeleted, "Voucher", id, v.Code);
         TempData["Info"] = $"Voucher {v.Code} deleted.";
         return RedirectToAction("Index");
+    }
+
+    // Start / end date must not be earlier than today (today itself is fine).
+    // When editing, a date that is already in the past may be kept as long as it is not changed.
+    private void CheckDates(VoucherVM vm, DateOnly? originalStart, DateOnly? originalEnd)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        if (vm.StartDate != null && vm.StartDate < today && vm.StartDate != originalStart)
+            ModelState.AddModelError(nameof(vm.StartDate), "Start date cannot be earlier than today.");
+        if (vm.EndDate != null && vm.EndDate < today && vm.EndDate != originalEnd)
+            ModelState.AddModelError(nameof(vm.EndDate), "End date cannot be earlier than today.");
+    }
+
+    private void SetOriginalDates(Voucher v)
+    {
+        ViewBag.OriginalStart = v.StartDate?.ToString("yyyy-MM-dd");
+        ViewBag.OriginalEnd = v.EndDate.ToString("yyyy-MM-dd");
     }
 
     private static void Copy(VoucherVM vm, Voucher v)

@@ -66,7 +66,7 @@ public class ReportData
     public int Total => Rows.Count;
     public int Completed => Rows.Count(r => r.Status == AppointmentStatus.Completed);
     public int Cancelled => Rows.Count(r => r.Status is AppointmentStatus.Cancelled or AppointmentStatus.Rejected);
-    public int NoShow => Rows.Count(r => r.Status == AppointmentStatus.NoShow);
+    public int NoShow => Rows.Count(r => r.Status is AppointmentStatus.NoShow or AppointmentStatus.ConsultantNoShow);
     public int Upcoming => Rows.Count(r => r.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed or AppointmentStatus.CheckedIn);
     public decimal Revenue => Rows.Sum(r => r.Paid);
     public decimal Refunds => Rows.Sum(r => r.Refunded);
@@ -144,7 +144,7 @@ public class ReportService(AppDbContext db)
                 Client = a.Client.Name,
                 ConsultantId = a.ConsultantId,
                 Consultant = a.Consultant.Name,
-                Category = a.Consultant.Category != null ? a.Consultant.Category.Name : "Uncategorised",
+                Category = a.Consultant.CustomSpecialty ?? (a.Consultant.Category != null ? a.Consultant.Category.Name : "Uncategorised"),
                 Service = a.Service.Name,
                 Mode = a.Mode,
                 Status = a.Status,

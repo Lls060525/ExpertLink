@@ -52,14 +52,15 @@
 
     <div class="col-md-4">
         <label asp-for="StartDate" class="form-label"></label>
-        <input asp-for="StartDate" class="form-control" type="date" />
-        <span asp-validation-for="StartDate" class="text-danger"></span>
+        <input asp-for="StartDate" class="form-control" type="date" data-original="@(ViewBag.OriginalStart as string)" />
+        <span asp-validation-for="StartDate" class="text-danger d-block"></span>
     </div>
     <div class="col-md-4">
         <label asp-for="EndDate" class="form-label"></label>
-        <input asp-for="EndDate" class="form-control" type="date" />
-        <span asp-validation-for="EndDate" class="text-danger"></span>
+        <input asp-for="EndDate" class="form-control" type="date" data-original="@(ViewBag.OriginalEnd as string)" />
+        <span asp-validation-for="EndDate" class="text-danger d-block"></span>
     </div>
+    <div class="col-12 small text-muted mt-0" id="dateHint"><i class="bi bi-info-circle"></i> Start and end dates cannot be earlier than today@(ViewBag.OriginalStart != null ? " (a start date that is already in the past may be kept unchanged)" : "").</div>
     <div class="col-md-4 d-flex align-items-end">
         <div class="form-check form-switch mb-2">
             <input asp-for="IsActive" class="form-check-input" />

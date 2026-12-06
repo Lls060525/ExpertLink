@@ -21,12 +21,13 @@
             </div>
             <div class="col-md-6">
                 <label asp-for="DurationMinutes" class="form-label"></label>
-                <select asp-for="DurationMinutes" class="form-select">
-                    @foreach (var m in new[] { 15, 30, 45, 60, 90, 120, 180 })
+                <select asp-for="DurationMinutes" class="form-select" data-min-normal="@Service.MinMinutes">
+                    @for (var m = Service.MinInstantMinutes; m <= Service.MaxMinutes; m += 15)
                     {
-                        <option value="@m">@m minutes</option>
+                        <option value="@m" data-instant-only="@(m < Service.MinMinutes ? "true" : "false")">@(m < 60 ? $"{m} minutes" : m % 60 == 0 ? $"{m / 60} hour{(m > 60 ? "s" : "")}" : $"{m / 60} h {m % 60} min") (@m min)@(m < Service.MinMinutes ? " - Pay & Consult Now only" : "")</option>
                     }
                 </select>
+                <small class="text-muted d-block">Normal sessions: @Service.MinMinutes - @Service.MaxMinutes minutes. Pay &amp; Consult Now services can be as short as @Service.MinInstantMinutes minutes.</small>
                 <span asp-validation-for="DurationMinutes" class="text-danger"></span>
             </div>
             <div class="col-md-6">
@@ -46,6 +47,16 @@
                 <span asp-validation-for="AllowOnline" class="text-danger"></span>
             </div>
             <div class="col-12">
+                <div class="border rounded p-3 bg-body-tertiary">
+                    <div class="form-check form-switch">
+                        <input asp-for="AllowInstant" class="form-check-input" />
+                        <label asp-for="AllowInstant" class="form-check-label fw-semibold"><i class="bi bi-lightning-charge text-warning"></i> Offer as "Pay &amp; Consult Now"</label>
+                    </div>
+                    <small class="text-muted d-block">When your <b>Take instant sessions</b> switch (dashboard) is on, clients can pay this fixed fee and start an online session with you immediately, without choosing a time slot. Instant services can be 15 - 240 minutes; services shorter than 1 hour can only be taken as instant sessions.</small>
+                    <span asp-validation-for="AllowInstant" class="text-danger"></span>
+                </div>
+            </div>
+            <div class="col-12">
                 <div class="form-check form-switch">
                     <input asp-for="IsActive" class="form-check-input" />
                     <label asp-for="IsActive" class="form-check-label"></label>
@@ -61,4 +72,19 @@
 </div>
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Durations under 1 hour are only allowed for "Pay & Consult Now" (instant) services
+        (function () {
+            const dur = document.getElementById('DurationMinutes'), instant = document.getElementById('AllowInstant');
+            const online = document.getElementById('AllowOnline');
+            const sync = () => {
+                [...dur.options].forEach(o => o.disabled = o.dataset.instantOnly === 'true' && !instant.checked);
+                if (dur.selectedOptions[0]?.disabled) dur.value = dur.dataset.minNormal;
+                if (instant.checked && !online.checked) online.checked = true;   // instant sessions are online
+            };
+            instant.addEventListener('change', sync);
+            online.addEventListener('change', () => { if (!online.checked) { instant.checked = false; sync(); } });
+            sync();
+        })();
+    </script>
 }

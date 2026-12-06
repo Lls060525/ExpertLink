@@ -65,7 +65,9 @@
                     <a class="sidebar-link @Active("Admin", "Reviews")" asp-controller="Admin" asp-action="Reviews"><i class="bi bi-star"></i> Reviews</a>
                     <a class="sidebar-link @Active("Voucher")" asp-controller="Voucher" asp-action="Index"><i class="bi bi-ticket-perforated"></i> Vouchers</a>
                     <div class="sidebar-label">Insights</div>
+                    <a class="sidebar-link @Active("Admin", "SessionReports")" asp-controller="Admin" asp-action="SessionReports"><i class="bi bi-flag"></i> Session Reports</a>
                     <a class="sidebar-link @Active("Admin", "Report")" asp-controller="Admin" asp-action="Report"><i class="bi bi-file-earmark-bar-graph"></i> Reports</a>
+                    <a class="sidebar-link @Active("Admin", "ConsultantReports") @Active("Admin", "ConsultantReport")" asp-controller="Admin" asp-action="ConsultantReports"><i class="bi bi-person-lines-fill"></i> Consultant Reports</a>
                     <a class="sidebar-link @Active("Admin", "AuditLog")" asp-controller="Admin" asp-action="AuditLog"><i class="bi bi-journal-text"></i> Audit Log</a>
                 }
                 else
@@ -202,7 +204,9 @@
                         <li class="nav-item"><a class="nav-link @Active("Voucher")" asp-controller="Voucher" asp-action="Index"><i class="bi bi-ticket-perforated"></i> Vouchers</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Admin", "Appointments")" asp-controller="Admin" asp-action="Appointments"><i class="bi bi-calendar-week"></i> Appointments</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Admin", "Reviews")" asp-controller="Admin" asp-action="Reviews"><i class="bi bi-star"></i> Reviews</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Admin", "SessionReports")" asp-controller="Admin" asp-action="SessionReports"><i class="bi bi-flag"></i> Session Reports</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Admin", "Report")" asp-controller="Admin" asp-action="Report"><i class="bi bi-file-earmark-bar-graph"></i> Reports</a></li>
+                        <li class="nav-item"><a class="nav-link @Active("Admin", "ConsultantReports")" asp-controller="Admin" asp-action="ConsultantReports"><i class="bi bi-person-lines-fill"></i> Consultant Reports</a></li>
                         <li class="nav-item"><a class="nav-link @Active("Admin", "AuditLog")" asp-controller="Admin" asp-action="AuditLog"><i class="bi bi-journal-text"></i> Audit Log</a></li>
                     }
                     else if (User.IsInRole("Consultant"))

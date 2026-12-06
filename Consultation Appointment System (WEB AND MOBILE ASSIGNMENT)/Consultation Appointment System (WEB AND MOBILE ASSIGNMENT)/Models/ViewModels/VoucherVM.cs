@@ -58,7 +58,7 @@ public class VoucherVM : IValidatableObject
             yield return new ValidationResult("Maximum discount only applies to percentage vouchers.", [nameof(MaxDiscount)]);
         if (StartDate != null && EndDate != null && EndDate < StartDate)
             yield return new ValidationResult("End date must be on or after the start date.", [nameof(EndDate)]);
-        if (Id == 0 && EndDate != null && EndDate < DateOnly.FromDateTime(DateTime.Now))
-            yield return new ValidationResult("End date cannot be in the past.", [nameof(EndDate)]);
+        // "not earlier than today" for Start / End date is checked in VoucherController,
+        // because when editing, an unchanged past date has to be allowed.
     }
 }

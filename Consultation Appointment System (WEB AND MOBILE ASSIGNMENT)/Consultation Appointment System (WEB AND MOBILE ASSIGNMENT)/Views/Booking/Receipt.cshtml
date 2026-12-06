@@ -69,13 +69,13 @@
             <tr>
                 <td>1</td>
                 <td>
-                    <div class="fw-semibold">@a.Service.Name - consultation session (@a.Service.DurationMinutes min)</div>
+                    <div class="fw-semibold">@a.Service.Name - @(a.IsInstant ? "Pay & Consult Now session" : "consultation session") (@a.Service.DurationMinutes min)</div>
                     <div class="small text-muted">Consultant: @(a.Consultant.Name + (a.Consultant.Title != null ? ", " + a.Consultant.Title : ""))</div>
                     <div class="small text-muted">Session: @a.Date.ToString("dddd, d MMM yyyy"), @a.StartTime.Time12() - @a.EndTime.Time12() · @a.Mode.Text()</div>
                     <div class="small text-muted">Venue: @location</div>
                 </td>
-                <td class="text-center">1</td>
-                <td class="text-end">@a.Fee.ToString("N2")</td>
+                <td class="text-center">@a.Sessions</td>
+                <td class="text-end">@((a.Fee / a.Sessions).ToString("N2"))</td>
                 <td class="text-end">@a.Fee.ToString("N2")</td>
             </tr>
         </tbody>

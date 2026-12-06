@@ -12,7 +12,8 @@ public enum AppointmentStatus
     Completed,   // session done
     Cancelled,   // cancelled by client (or auto-cancelled when unpaid)
     Rejected,    // rejected by consultant
-    NoShow       // client did not turn up
+    NoShow,      // client did not turn up
+    ConsultantNoShow   // consultant did not join an online session (client reported it, full refund)
 }
 
 public enum ConsultationMode
@@ -72,6 +73,20 @@ public class Appointment
 
     public int RescheduleCount { get; set; }
 
+    // "Pay & Consult Now" session: paid and started immediately, no scheduled slot
+    public bool IsInstant { get; set; }
+
+    // Number of back-to-back sessions in this booking (1 or 2) -> one block, one payment
+    [Range(1, 2)]
+    public int Sessions { get; set; } = 1;
+
+    // When each side first pressed "Join" for an online session (no-show tracking)
+    public DateTime? ClientJoinedAt { get; set; }
+    public DateTime? ConsultantJoinedAt { get; set; }
+
+    // iCalendar SEQUENCE: incremented on every change so calendar apps update the same event (stable UID)
+    public int CalendarSequence { get; set; }
+
     // Set by ReminderService so each e-mail reminder is only sent once
     public bool Reminder24Sent { get; set; }
     public bool Reminder1Sent { get; set; }
@@ -79,9 +94,16 @@ public class Appointment
     public Payment? Payment { get; set; }
     public Review? Review { get; set; }
     public List<ChatMessage> Messages { get; set; } = [];
+    public List<SessionReport> Reports { get; set; } = [];
 
     [NotMapped]
     public DateTime StartDateTime => Date.ToDateTime(StartTime);
+
+    [NotMapped]
+    public DateTime EndDateTime => Date.ToDateTime(EndTime);
+
+    [NotMapped]
+    public int TotalMinutes => (int)(EndTime - StartTime).TotalMinutes;
 
     [NotMapped]
     public string Reference => "EXL-" + Id.ToString("D5");
