@@ -164,11 +164,25 @@
             fb.textContent = text || '';
             input.classList.toggle('is-invalid', !!text);
         }
+        // While the year is being typed, the browser reports dates like 0002-12-08, 0020-12-08...
+        // so only a 4-digit year from 1900 counts as a finished date.
+        const done = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && +v.slice(0, 4) >= 1900;
+
+        // Calendar limits (min / max) are only changed when the user LEAVES a field, and only
+        // on the OTHER field: changing min / max of a date box while typing in it makes
+        // Chrome clear the day and month.
+        function setLimit(el, attr, val) {
+            if ((el.getAttribute(attr) || '') === val) return;
+            if (val) el.setAttribute(attr, val); else el.removeAttribute(attr);
+        }
+        function syncLimits() {
+            if (document.activeElement !== to) setLimit(to, 'min', done(from.value) ? from.value : '');
+            if (document.activeElement !== from) setLimit(from, 'max', done(to.value) ? to.value : '');
+        }
+
         function check() {
-            from.max = to.value || '';
-            to.min = from.value || '';
             message(from, ''); message(to, '');
-            if (!from.value || !to.value) return true;
+            if (!done(from.value) || !done(to.value)) return true;
             if (from.value > to.value) {               // yyyy-mm-dd strings compare correctly
                 message(to, '"To" date must be on or after the "From" date.');
                 return false;
@@ -179,11 +193,14 @@
             }
             return true;
         }
-        from.addEventListener('change', check);
-        to.addEventListener('change', check);
+        [from, to].forEach(el => {
+            el.addEventListener('blur', () => { syncLimits(); check(); });   // finished with this field
+            el.addEventListener('change', () => { if (done(el.value)) check(); });
+        });
         form.addEventListener('submit', e => {
             if (!check()) { e.preventDefault(); e.stopImmediatePropagation(); to.focus(); }
         });
+        syncLimits();
         check();
     });
 
