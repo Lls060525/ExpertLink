@@ -1,4 +1,6 @@
-@* Reusable pager. Links keep the current query string (filters, sort). *@
+@* Reusable pager. Links keep the current query string (filters, sort).
+   Always shows the first and last page, the pages around the current one,
+   and "..." for the gaps, e.g.  « 1 2 [3] 4 ... 9 »   and   « 1 ... 5 [6] 7 ... 9 » *@
 @model PagerVM
 @{
     string Link(int p)
@@ -7,18 +9,43 @@
         q["page"] = p.ToString();
         return Context.Request.Path + QueryString.Create(q).ToString();
     }
-    int start = Math.Max(1, Model.Page - 2), end = Math.Min(Model.TotalPages, Model.Page + 2);
-}
-@if (Model.TotalPages > 1)
-{
-    <nav aria-label="Pages">
-        <ul class="pagination pagination-sm justify-content-center mb-0">
-            <li class="page-item @(Model.Page <= 1 ? "disabled" : "")"><a class="page-link" href="@Link(Model.Page - 1)" data-page="@(Model.Page - 1)">&laquo;</a></li>
-            @for (int p = start; p <= end; p++)
+
+    int total = Model.TotalPages, current = Math.Clamp(Model.Page, 1, Math.Max(1, Model.TotalPages));
+    // Page numbers to show; 0 = "..." gap
+    var pages = new List<int>();
+    for (int p = 1; p <= total; p++)
+    {
+        bool show = p == 1 || p == total || Math.Abs(p - current) <= 1
+                    || (current <= 3 && p <= 4) || (current >= total - 2 && p >= total - 3);
+        if (show)
+        {
+            if (pages.Count > 0 && p - pages[^1] > 1)
             {
-                <li class="page-item @(p == Model.Page ? "active" : "")"><a class="page-link" href="@Link(p)" data-page="@p">@p</a></li>
+                if (p - pages[^1] == 2) pages.Add(p - 1);   // a gap of one page: show the page instead of "..."
+                else pages.Add(0);
             }
-            <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")"><a class="page-link" href="@Link(Model.Page + 1)" data-page="@(Model.Page + 1)">&raquo;</a></li>
+            pages.Add(p);
+        }
+    }
+}
+@if (total > 1)
+{
+    <nav aria-label="Pages" class="d-flex flex-column align-items-center gap-1">
+        <ul class="pagination pagination-sm justify-content-center flex-wrap mb-0">
+            <li class="page-item @(current <= 1 ? "disabled" : "")"><a class="page-link" href="@Link(current - 1)" data-page="@(current - 1)" aria-label="Previous page">&laquo;</a></li>
+            @foreach (var p in pages)
+            {
+                if (p == 0)
+                {
+                    <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+                }
+                else
+                {
+                    <li class="page-item @(p == current ? "active" : "")"><a class="page-link" href="@Link(p)" data-page="@p" aria-current="@(p == current ? "page" : null)">@p</a></li>
+                }
+            }
+            <li class="page-item @(current >= total ? "disabled" : "")"><a class="page-link" href="@Link(current + 1)" data-page="@(current + 1)" aria-label="Next page">&raquo;</a></li>
         </ul>
+        <small class="text-muted">Page @current of @total</small>
     </nav>
 }
