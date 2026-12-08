@@ -58,6 +58,9 @@ public class VoucherVM : IValidatableObject
             yield return new ValidationResult("Maximum discount only applies to percentage vouchers.", [nameof(MaxDiscount)]);
         if (StartDate != null && EndDate != null && EndDate < StartDate)
             yield return new ValidationResult("End date must be on or after the start date.", [nameof(EndDate)]);
+        // One client can never use a voucher more times than it can be used in total
+        if (UsageLimit != null && PerClientLimit > UsageLimit)
+            yield return new ValidationResult($"Uses per client ({PerClientLimit}) cannot be more than the total usage limit ({UsageLimit}).", [nameof(PerClientLimit)]);
         // "not earlier than today" for Start / End date is checked in VoucherController,
         // because when editing, an unchanged past date has to be allowed.
     }

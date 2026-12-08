@@ -20,7 +20,31 @@
     const money = n => 'RM ' + (+n || 0).toFixed(2);
     const date = s => s ? new Date(s + 'T00:00').toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
+    // Uses per client must not be more than the total usage limit (also checked on the server)
+    function limitError() {
+        const total = parseInt(limit.value, 10), each = parseInt(per.value, 10);
+        return !isNaN(total) && !isNaN(each) && each > total
+            ? `Uses per client (${each}) cannot be more than the total usage limit (${total}).` : '';
+    }
+    function showLimitError() {
+        const msg = limitError();
+        let fb = per.parentElement.querySelector('.limit-feedback');
+        if (!fb) {
+            fb = document.createElement('div');
+            fb.className = 'text-danger small mt-1 limit-feedback';
+            per.insertAdjacentElement('afterend', fb);
+        }
+        fb.textContent = msg;
+        per.classList.toggle('is-invalid', !!msg);
+        per.max = Math.min(100, parseInt(limit.value, 10) || 100);   // the number spinner stops at the total limit
+        return !msg;
+    }
+    per.form.addEventListener('submit', e => {
+        if (!showLimitError()) { e.preventDefault(); per.focus(); }
+    });
+
     function update() {
+        showLimitError();
         const pct = isPercent();
         $id('valuePrefix').classList.toggle('d-none', pct);
         $id('valueSuffix').classList.toggle('d-none', !pct);
