@@ -43,9 +43,11 @@ public class HomeController(AppDbContext db, Helper hp) : Controller
             .Select(r => new HomeReviewVM
             {
                 Rating = r.Rating, Comment = r.Comment!, ClientName = r.Appointment.Client.Name, ClientPhoto = r.Appointment.Client.PhotoURL,
-                ConsultantName = r.Appointment.Consultant.Name, ServiceName = r.Appointment.Service.Name
+                ConsultantName = r.Appointment.Consultant.Name, ServiceName = r.Appointment.Service.Name,
+                Category = r.Appointment.Consultant.CustomSpecialty ?? r.Appointment.Consultant.Category!.Name,
+                CategoryIcon = r.Appointment.Consultant.Category!.Icon
             })
-            .Take(3)
+            .Take(10)
             .ToListAsync();
 
         ViewBag.Stats = new
@@ -67,6 +69,8 @@ public class HomeController(AppDbContext db, Helper hp) : Controller
         public string? ClientPhoto { get; set; }
         public string ConsultantName { get; set; } = "";
         public string ServiceName { get; set; } = "";
+        public string Category { get; set; } = "";
+        public string? CategoryIcon { get; set; }
     }
 
     // AJAX: save theme preference (cookie for everyone, DB for signed-in users)

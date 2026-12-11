@@ -6,6 +6,7 @@
     string Link(int p)
     {
         var q = Context.Request.Query.ToDictionary(k => k.Key, v => (string?)v.Value.ToString());
+        q.Remove("partial");          // AJAX-only marker, never part of a real page link
         q["page"] = p.ToString();
         return Context.Request.Path + QueryString.Create(q).ToString();
     }

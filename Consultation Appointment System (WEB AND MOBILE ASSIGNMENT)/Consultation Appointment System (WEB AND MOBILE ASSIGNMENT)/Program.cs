@@ -118,6 +118,23 @@ app.Use((ctx, next) =>
     return next();
 });
 
+// AJAX pages (consultant directory, admin user list) load only part of a page into the same
+// address (history.replaceState). Without this, pressing the browser's Back button can show
+// that cached bare fragment (no layout, no CSS) instead of the full page.
+//  - Vary: X-Requested-With -> the full page and the AJAX fragment are different cache entries
+//  - AJAX fragments are never stored in the browser cache
+app.Use((ctx, next) =>
+{
+    var ajax = ctx.Request.Headers.XRequestedWith == "XMLHttpRequest";
+    ctx.Response.OnStarting(() =>
+    {
+        ctx.Response.Headers.Append("Vary", "X-Requested-With");
+        if (ajax) ctx.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        return Task.CompletedTask;
+    });
+    return next();
+});
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");

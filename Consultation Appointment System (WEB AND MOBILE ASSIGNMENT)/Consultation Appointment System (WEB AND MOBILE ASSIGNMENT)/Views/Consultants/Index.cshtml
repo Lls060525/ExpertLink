@@ -92,7 +92,8 @@
                 ctrl = new AbortController();
                 results.classList.add('loading');
                 try {
-                    const r = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, signal: ctrl.signal });
+                    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'partial=1',   // own address for the list-only fragment
+                        { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store', signal: ctrl.signal });
                     results.innerHTML = await r.text();
                     history.replaceState(null, '', url);
                 } catch (e) { if (e.name !== 'AbortError') app.toast('Search failed.', { type: 'danger' }); }

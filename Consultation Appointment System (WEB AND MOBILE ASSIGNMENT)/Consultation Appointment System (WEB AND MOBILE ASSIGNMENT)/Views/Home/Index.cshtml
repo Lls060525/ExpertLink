@@ -175,33 +175,108 @@
     </div>
 </section>
 
-@* ===================== REVIEWS (real data) ===================== *@
+@* ===================== REVIEWS (real data, carousel) ===================== *@
 @if (reviews.Count > 0)
 {
-    <section class="how-section py-5">
+    <section class="testi-section py-5">
         <div class="container">
-            <div class="section-head text-center mx-auto">
-                <span class="section-kicker">Reviews</span>
-                <h2 class="page-title mb-1">What our clients say</h2>
+            <div class="section-head text-center mx-auto mb-4">
+                <h2 class="testi-title"><i class="bi bi-award"></i> What Our Clients Say <i class="bi bi-award"></i></h2>
+                <p class="text-muted mb-0">Real reviews from clients who completed a session with an ExpertLink consultant.</p>
             </div>
-            <div class="row g-3 scroll-x-mobile">
-                @foreach (var r in reviews)
-                {
-                    <div class="col-md-4">
-                        <figure class="quote-card h-100 mb-0">
-                            <div class="stars mb-2">@for (int i = 1; i <= 5; i++) { <i class="bi @(i <= r.Rating ? "bi-star-fill" : "bi-star")"></i> }</div>
-                            <blockquote class="mb-3">&ldquo;@r.Comment&rdquo;</blockquote>
-                            <figcaption class="d-flex align-items-center gap-2">
-                                <img src="@Helper.Avatar(r.ClientPhoto)" class="avatar avatar-sm" alt="" />
-                                <div class="small lh-sm"><b>@r.ClientName</b><div class="text-muted">@r.ServiceName with @r.ConsultantName</div></div>
-                            </figcaption>
+            <div class="testi-wrap">
+                <button type="button" class="testi-nav testi-prev" aria-label="Previous reviews"><i class="bi bi-chevron-left"></i></button>
+                <div class="testi-track" id="testiTrack">
+                    @{ var k = 0; }
+                    @foreach (var r in reviews)
+                    {
+                        <figure class="testi-card testi-bg-@(k++ % 6)">
+                            <i class="bi @(string.IsNullOrEmpty(r.CategoryIcon) ? "bi-chat-quote" : r.CategoryIcon) testi-art" aria-hidden="true"></i>
+                            <span class="testi-chip"><i class="bi @(string.IsNullOrEmpty(r.CategoryIcon) ? "bi-briefcase" : r.CategoryIcon)"></i> @r.Category</span>
+                            <div class="testi-body">
+                                <div class="testi-stars" aria-label="@r.Rating out of 5 stars">@for (int i = 1; i <= 5; i++) { <i class="bi @(i <= r.Rating ? "bi-star-fill" : "bi-star")"></i> }</div>
+                                <blockquote>&ldquo;@r.Comment&rdquo;</blockquote>
+                                <figcaption>
+                                    <img src="@Helper.Avatar(r.ClientPhoto)" class="avatar" width="40" height="40" alt="" />
+                                    <div class="lh-sm min-w-0">
+                                        <b class="d-block text-truncate">@r.ClientName</b>
+                                        <small class="d-block text-truncate">Client &middot; @r.ServiceName with @r.ConsultantName</small>
+                                    </div>
+                                </figcaption>
+                            </div>
                         </figure>
-                    </div>
-                }
+                    }
+                </div>
+                <button type="button" class="testi-nav testi-next" aria-label="Next reviews"><i class="bi bi-chevron-right"></i></button>
             </div>
         </div>
     </section>
+    <script>
+        (function () {
+            var track = document.getElementById('testiTrack');
+            if (!track) return;
+            var step = function () { var c = track.querySelector('.testi-card'); return c ? c.offsetWidth + 20 : 300; };
+            var prev = document.querySelector('.testi-prev'), next = document.querySelector('.testi-next');
+            prev.addEventListener('click', function () { track.scrollBy({ left: -step(), behavior: 'smooth' }); });
+            next.addEventListener('click', function () {
+                var end = track.scrollLeft + track.clientWidth >= track.scrollWidth - 5;
+                track.scrollTo({ left: end ? 0 : track.scrollLeft + step(), behavior: 'smooth' });
+            });
+            var update = function () {
+                prev.disabled = track.scrollLeft <= 5;
+            };
+            track.addEventListener('scroll', update, { passive: true }); update();
+        })();
+    </script>
 }
+
+@* ===================== SAFE & SECURE ===================== *@
+<section class="secure-section">
+    <div class="container">
+        <h2 class="secure-title">Your bookings &amp; payments are safe with us</h2>
+        <div class="secure-card">
+            <div class="secure-left">
+                <p class="secure-lead">Every session is protected by the technology we trust</p>
+                <div class="secure-badges">
+                    <div class="secure-badge"><i class="bi bi-stripe"></i><div><b>Stripe Checkout</b><small>Card details never touch our server</small></div></div>
+                    <div class="secure-badge"><i class="bi bi-shield-lock-fill"></i><div><b>Secure login</b><small>Hashed passwords, captcha &amp; lockout</small></div></div>
+                    <div class="secure-badge"><i class="bi bi-person-check-fill"></i><div><b>Verified experts</b><small>Every consultant approved by admin</small></div></div>
+                    <div class="secure-badge"><i class="bi bi-receipt-cutoff"></i><div><b>Official receipts</b><small>PDF receipt for every payment</small></div></div>
+                </div>
+            </div>
+            <div class="secure-right" aria-hidden="true">
+                <div class="phone">
+                    <div class="phone-notch"></div>
+                    <div class="phone-screen">
+                        <div class="ph-status"><span>9:41</span><span><i class="bi bi-reception-4"></i> <i class="bi bi-wifi"></i> <i class="bi bi-battery-full"></i></span></div>
+                        <div class="ph-head"><img src="~/images/logo.svg" alt="" width="20" height="20" /> <b>Expert<span>Link</span></b><i class="bi bi-bell ms-auto"></i></div>
+                        <div class="ph-hero">
+                            <small>Upcoming session</small>
+                            <b>Career Coaching</b>
+                            <span><i class="bi bi-calendar-event"></i> Mon, 14 Dec &middot; 10:00 AM</span>
+                            <div class="ph-paid"><i class="bi bi-check-circle-fill"></i> Paid RM 120.00 via Stripe</div>
+                        </div>
+                        <div class="ph-grid">
+                            <div><i class="bi bi-search"></i><small>Find</small></div>
+                            <div><i class="bi bi-calendar-check"></i><small>Bookings</small></div>
+                            <div><i class="bi bi-chat-dots"></i><small>Chat</small></div>
+                            <div><i class="bi bi-receipt"></i><small>Receipts</small></div>
+                        </div>
+                        <div class="ph-list">
+                            <div><i class="bi bi-qr-code"></i><span>Check-in QR ready</span><i class="bi bi-chevron-right"></i></div>
+                            <div><i class="bi bi-shield-check"></i><span>Consultant verified</span><i class="bi bi-chevron-right"></i></div>
+                            <div><i class="bi bi-star-fill"></i><span>Rate your last session</span><i class="bi bi-chevron-right"></i></div>
+                        </div>
+                        <div class="ph-tabs"><i class="bi bi-house-fill"></i><i class="bi bi-search"></i><i class="bi bi-calendar-check"></i><i class="bi bi-bell"></i><i class="bi bi-person"></i></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="text-center">
+            <a asp-controller="Home" asp-action="Privacy" class="btn secure-btn">How we protect you <i class="bi bi-arrow-right"></i></a>
+        </div>
+    </div>
+</section>
 
 @* ===================== CONSULTANT CTA ===================== *@
 <section class="container py-5">

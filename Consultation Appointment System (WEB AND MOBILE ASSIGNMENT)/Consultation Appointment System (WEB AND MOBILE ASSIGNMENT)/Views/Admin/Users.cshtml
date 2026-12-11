@@ -65,7 +65,7 @@
                 if (page) params.set('page', page);
                 const url = form.action + '?' + params.toString();
                 target.classList.add('loading');
-                const r = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                const r = await fetch(url + '&partial=1', { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });   // own address for the fragment
                 target.innerHTML = await r.text();
                 target.classList.remove('loading');
                 history.replaceState(null, '', url);
